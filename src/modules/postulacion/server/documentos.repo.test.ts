@@ -143,6 +143,23 @@ describe("with the 386 profile", () => {
     }
     await expect(prepararDocumento(A, meta(), staff, t0 + 24 * 3600_000)).rejects.toMatchObject({ status: 409 });
   });
+  it("the cap also holds at confirmation: uploads prepared in several rounds cannot all be confirmed later", async () => {
+    const t0 = Date.UTC(2026, 11, 20, 15);
+    const ids: string[] = [];
+    // Two rounds of 60 prepared uploads, the second one after the first links expired.
+    for (const t of [t0, t0 + 16 * 60_000])
+      for (let i = 0; i < 60; i++) {
+        const { id_documento } = await prepararDocumento(A, meta(), null, t);
+        s3.objetos.set(llave(A, id_documento), PDF);
+        ids.push(id_documento);
+      }
+    for (const id of ids.slice(0, 60)) await confirmarDocumento(A, id, null);
+    await expect(confirmarDocumento(A, ids[60], null)).rejects.toMatchObject({ status: 409 });
+    expect((await chequeo(A)).documentos).toHaveLength(60);
+    // The refused file is removed and its record can never be confirmed.
+    expect(s3.objetos.has(llave(A, ids[60]))).toBe(false);
+    await expect(confirmarDocumento(A, ids[60], null)).rejects.toMatchObject({ status: 404 });
+  });
   it("a prepare whose presign fails leaves no record", async () => {
     s3.firmarFalla = true;
     await expect(prepararDocumento(A, meta(), null)).rejects.toThrow();

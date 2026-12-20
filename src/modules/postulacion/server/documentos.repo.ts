@@ -115,6 +115,13 @@ export async function confirmarDocumento(id: string, idDocumento: string, actor:
   const g = (await refDoc.get()).data() as Guardado | undefined;
   if (!g || g.retirado_en || g.rechazado) throw new PostulacionError(404, "Documento no encontrado");
   if (!g.confirmado) {
+    // The cap is checked again here: a slot reserved at prepare expires, so the reservation alone does not bound how
+    // many prepared uploads could be confirmed later.
+    if (vigentes(await guardados(ref)).length >= MAX_DOCUMENTOS) {
+      await borrarObjeto(g.key);
+      await refDoc.update({ rechazado: true });
+      throw new DocumentoError(409, `La postulación ya tiene el máximo de ${MAX_DOCUMENTOS} documentos`);
+    }
     const datos = await leerObjeto(g.key);
     if (!datos) throw new DocumentoError(409, "El archivo todavía no se ha recibido. Intente subirlo de nuevo.");
     if (datos.length !== g.bytes || !coincideContenido(g.mime, datos)) {
