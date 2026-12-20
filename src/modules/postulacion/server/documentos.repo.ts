@@ -64,7 +64,7 @@ export async function chequeo(id: string) {
     recibido_en: String(x.recibido_en), actor: x.actor, origen: x.origen, fuera_de_termino: !!c && fueraDeTermino(String(x.recibido_en), c.cierre),
   }));
   return {
-    convocatoria: c ? { nombre: c.nombre, apertura: c.apertura, cierre: c.cierre } : null,
+    convocatoria: c ? { nombre: c.nombre, apertura: c.apertura, cierre: c.cierre, exigir_documentos: c.exigir_documentos === true } : null,
     requisitos: listaDeChequeo(d as never, documentos, c, String(d.fecha_bogota)),
     documentos,
     editable: d.estado !== "valido",
@@ -81,7 +81,8 @@ export async function recalcularFaltantes(id: string) {
   const [snap, todos, c] = await Promise.all([ref.get(), guardados(ref), convocatoriaActual()]);
   const d = snap.data();
   if (!d || d.estado === "valido") return;
-  const lista = listaDeChequeo(d as never, vigentes(todos), c, String(d.fecha_bogota));
+  // Documents count as missing only while the convocatoria demands them; otherwise they are received and shown, nothing more.
+  const lista = c?.exigir_documentos ? listaDeChequeo(d as never, vigentes(todos), c, String(d.fecha_bogota)) : [];
   const faltantes = calcularFaltantes(d as never, faltantesDocumentos(lista));
   await ref.update({ faltantes, completa: faltantes.length === 0 });
   return faltantes;

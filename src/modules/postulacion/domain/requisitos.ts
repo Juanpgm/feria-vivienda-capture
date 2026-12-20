@@ -18,6 +18,8 @@ export type Convocatoria = {
   apertura: string;
   cierre: string;
   perfil_documentos: string | null;
+  /** When true, a missing mandatory document blocks the validation. Off by default: documents are received but not demanded. */
+  exigir_documentos?: boolean;
 };
 
 /** The 386 applies to convocatorias issued after this date (opening date when the issue date is unknown). */

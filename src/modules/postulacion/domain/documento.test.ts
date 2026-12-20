@@ -53,7 +53,9 @@ describe("coincideContenido", () => {
 describe("convocatoriaSchema", () => {
   const c = { nombre: " Damnificados 2026 ", expedicion: "", apertura: "2026-11-10", cierre: "2026-12-10", perfil_documentos: "vivienda_nueva_damnificados" };
   it("normalizes empty optional fields to null", () => {
-    expect(convocatoriaSchema.parse(c)).toEqual({ ...c, nombre: "Damnificados 2026", expedicion: null });
+    // Demanding the documents is opt-in: off unless the admin turns it on.
+    expect(convocatoriaSchema.parse(c)).toEqual({ ...c, nombre: "Damnificados 2026", expedicion: null, exigir_documentos: false });
+    expect(convocatoriaSchema.parse({ ...c, exigir_documentos: true }).exigir_documentos).toBe(true);
     expect(convocatoriaSchema.parse({ ...c, perfil_documentos: "" }).perfil_documentos).toBeNull();
   });
   it("rejects an unknown profile and a closing before the opening", () => {

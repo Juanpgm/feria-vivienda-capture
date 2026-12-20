@@ -49,6 +49,8 @@ test("an admin sets the convocatoria that asks for documents", async ({ page }) 
   await page.getByLabel("Fecha de apertura", ex).fill(dia(-20));
   await page.getByLabel("Fecha de cierre", ex).fill(dia(10));
   await page.getByLabel("Lista de documentos exigidos").selectOption("vivienda_nueva_damnificados");
+  // Demanding the documents is opt-in; this run checks the demanding mode.
+  await page.getByRole("checkbox", { name: /Exigir los documentos para validar/ }).check();
   await page.getByRole("button", { name: "Guardar convocatoria" }).click();
   await expect(page.getByText("Convocatoria guardada.", ex)).toBeVisible({ timeout: 20_000 });
 });
@@ -158,6 +160,23 @@ test("with every document attached nothing about documents blocks the validation
     await expect(pendientes).toHaveCount(quedan - 1, { timeout: 40_000 });
   }
   await expect(page.getByText("Todos los documentos obligatorios están adjuntos.", ex)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
+});
+
+test("with the demand turned off, a missing document is shown but no longer blocks the validation", async ({ page }) => {
+  await page.goto("/admin/postulaciones");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("checkbox", { name: /Exigir los documentos para validar/ }).uncheck();
+  await page.getByRole("button", { name: "Guardar convocatoria" }).click();
+  await expect(page.getByText("Convocatoria guardada.", ex)).toBeVisible({ timeout: 20_000 });
+
+  await page.goto(detalle);
+  const cedula = fila(page, "Cédula de ciudadanía del titular");
+  await cedula.getByRole("button", { name: "Retirar" }).click();
+  await estado(cedula, "Pendiente");
+  await expect(page.getByText("Por ahora no impiden validar la postulación.", { exact: false })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);

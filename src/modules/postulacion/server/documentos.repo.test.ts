@@ -61,7 +61,7 @@ const registro = (doc: string) => ({
   fecha_bogota: "2026-12-20",
   faltantes: [{ ruta: "viejo", etiqueta: "viejo" }],
 });
-const convocatoria = { nombre: "C1", expedicion: "2026-11-01", apertura: "2026-12-01", cierre: "2026-12-31", perfil_documentos: "vivienda_nueva_damnificados" };
+const convocatoria = { nombre: "C1", expedicion: "2026-11-01", apertura: "2026-12-01", cierre: "2026-12-31", perfil_documentos: "vivienda_nueva_damnificados", exigir_documentos: true };
 const meta = (tipo = "cedula_titular") => leerMeta({ tipo, nombre: "cedula.pdf", mime: "application/pdf", bytes: PDF.length });
 const staff = { uid: "u1", correo: "f@cali.gov.co" };
 const llave = (id: string, doc: string) => `postulaciones/${id}/documentos/${doc}.pdf`;
@@ -73,6 +73,21 @@ beforeEach(() => {
   store.set(`${COL}/${A}`, registro("111"));
   store.set(`${COL}/${B}`, registro("222"));
   store.set("configuracion/postulaciones", { convocatoria });
+});
+
+describe("documents received but not demanded (the default of a convocatoria)", () => {
+  beforeEach(() => void store.set("configuracion/postulaciones", { convocatoria: { ...convocatoria, exigir_documentos: undefined } }));
+  it("the checklist is offered and files are accepted, but a missing document never blocks the validation", async () => {
+    const antes = (await recalcularFaltantes(A))!.map((f) => f.ruta);
+    expect(antes.some((r) => r.startsWith("documentos."))).toBe(false);
+    const c = await chequeo(A);
+    expect(c.convocatoria).toMatchObject({ exigir_documentos: false });
+    expect(c.requisitos.find((q) => q.codigo === "cedula_titular")).toMatchObject({ estado: "pendiente" });
+    const { id_documento } = await prepararDocumento(A, meta(), staff);
+    s3.objetos.set(llave(A, id_documento), PDF);
+    expect((await confirmarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).toEqual(antes);
+    expect((await chequeo(A)).requisitos.find((q) => q.codigo === "cedula_titular")).toMatchObject({ estado: "adjunto" });
+  });
 });
 
 describe("without a convocatoria (baseline behaviour)", () => {

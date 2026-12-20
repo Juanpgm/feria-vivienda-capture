@@ -12,7 +12,7 @@ import { EXTENSIONES, MAX_BYTES } from "../domain/documento";
 import type { EstadoRequisito, ItemChequeo } from "../domain/requisitos";
 
 type Documento = { id_documento: string; tipo: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean };
-type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean };
+type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string; exigir_documentos?: boolean } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean };
 
 const ESTADOS: Record<EstadoRequisito, { texto: string; clase: string }> = {
   adjunto: { texto: "Adjunto", clase: "bg-success text-bg" },
@@ -107,6 +107,7 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       </p>
       <p role="status" className={`font-semibold ${pendientes ? "text-warning-text" : "text-success"}`}>
         {pendientes ? `Faltan ${pendientes} documento(s) obligatorios.` : "Todos los documentos obligatorios están adjuntos."}
+        {!!pendientes && !datos.convocatoria?.exigir_documentos && <span className="font-normal text-muted"> Por ahora no impiden validar la postulación.</span>}
       </p>
       {error && <p role="alert" className="font-medium text-danger">{error}</p>}
       {personas.map((persona) => {

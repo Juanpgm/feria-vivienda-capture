@@ -65,5 +65,6 @@ export const convocatoriaSchema = z
     apertura: fecha("Fecha de apertura inválida"),
     cierre: fecha("Fecha de cierre inválida"),
     perfil_documentos: z.union([z.literal(""), z.null(), z.enum(Object.keys(PERFILES) as [string, ...string[]], { error: "Perfil de documentos desconocido" })]).optional().transform((v) => v || null),
+    exigir_documentos: z.boolean().nullish().transform((v) => v === true),
   })
   .refine((v) => v.apertura <= v.cierre, { path: ["cierre"], message: "El cierre no puede ser anterior a la apertura" });

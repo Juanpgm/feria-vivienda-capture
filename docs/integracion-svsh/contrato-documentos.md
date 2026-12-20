@@ -14,6 +14,8 @@ Se exigen cuando se cumplen las tres condiciones:
 
 Si alguna falla, la lista queda vacía y la postulación sigue su curso sin documentos.
 
+En feria-vivienda la convocatoria tiene además el interruptor `exigir_documentos`, apagado por defecto. Apagado, los documentos se reciben y se muestran en la lista, pero un requisito pendiente no impide validar. Encendido, aplica el efecto de la sección 3.
+
 El único perfil definido es `vivienda_nueva_damnificados`. En feria-vivienda se aplica a la modalidad 1 (adquisición de vivienda nueva); este vínculo es un supuesto pendiente de confirmar.
 
 ## 2. Requisitos del perfil `vivienda_nueva_damnificados`
