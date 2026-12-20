@@ -8,7 +8,7 @@ import { FieldValue, type Timestamp, type Transaction } from "firebase-admin/fir
 import { obtenerUsuario } from "@/modules/auth/server/usuarios.repo";
 import { hashConsentimiento } from "@/modules/consentimiento/server/hash";
 import { derivar } from "@/modules/ciudadano/server/ciudadanos.repo";
-import { firmarAcceso, vencimiento, verificarAcceso, type Verificacion, type VigenciaDias } from "./accesoQr";
+import { firmarAcceso, firmarCarga, vencimiento, verificarAcceso, verificarCarga, type Verificacion, type VigenciaDias } from "./accesoQr";
 import type { AdjuntoValidado } from "@/modules/documentos/server/adjuntos.repo";
 import { formatearRadicado } from "@/modules/registro/domain/radicado";
 import { adminDb } from "@/shared/firebase/admin";
@@ -37,7 +37,7 @@ const refConfig = () => db().collection("configuracion").doc("postulaciones");
 
 export class PostulacionError extends Error {
   constructor(
-    readonly status: 404 | 409 | 422,
+    readonly status: 401 | 403 | 404 | 409 | 422 | 429,
     message: string,
     readonly extra: Record<string, unknown> = {},
   ) {
@@ -99,6 +99,11 @@ export async function verificarAccesoPublico(token: string | undefined | null): 
   if (process.env.NODE_ENV !== "production" && process.env.E2E_POSTULACION_ABIERTA === "1") return { ok: true, exp: Math.floor(Date.now() / 1000) + 3600 };
   return verificarAcceso(secretoQr(), token, await versionQr());
 }
+
+// ---- upload permission of the citizen who just created a postulación (see accesoQr.ts) ----
+const secretoCarga = () => derivar("carga-postulacion-v1");
+export const emitirCarga = (id: string) => firmarCarga(secretoCarga(), id);
+export const verificarCargaPublica = (token: string | undefined | null, id: string) => verificarCarga(secretoCarga(), token, id);
 
 // ---- lookup (the first question of the form) ----
 export type Consulta =

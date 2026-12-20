@@ -1,0 +1,156 @@
+// Server-only. Documents of a postulación (Resolución 386): the record lives in Firestore, the file in the private S3
+// bucket (same one as the visit files, prefix postulaciones/).
+//   postulantes_subsidios_emergencia/{id}/documentos/{id_documento}   one per uploaded file; withdrawn ones are kept
+//   configuracion/postulaciones.convocatoria                         the single active convocatoria (deadlines, profile)
+// Field names follow bronze_app.documento of the SVSH system (docs/integracion-svsh/contrato-documentos.md).
+//
+// Upload is two steps: `prepararDocumento` validates the declared metadata and returns a presigned create-only PUT
+// (type and size are signed); `confirmarDocumento` reads the stored bytes, checks them against the declared type and
+// only then counts the document. A file that never passes the check never counts and is removed.
+import { createHash, randomUUID } from "node:crypto";
+import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
+import { adminDb } from "@/shared/firebase/admin";
+import { borrarObjeto, firmarLectura, firmarSubida, leerObjeto } from "@/shared/s3";
+import { isoBogota } from "@/shared/tiempo";
+import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento } from "../domain/documento";
+import { calcularFaltantes } from "../domain/faltantes";
+import { faltantesDocumentos, fueraDeTermino, listaDeChequeo, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
+import { COLECCION, PostulacionError, type Actor } from "./postulaciones.repo";
+
+const db = () => adminDb();
+const refPostulacion = (id: string) => db().collection(COLECCION).doc(id);
+const refConfig = () => db().collection("configuracion").doc("postulaciones");
+/** Who acts when there is no staff session: the citizen holding the upload permission of this postulación. */
+const quien = (actor: Actor | null) => actor?.correo ?? "ciudadano";
+
+// ---- convocatoria ----
+export async function convocatoriaActual(): Promise<Convocatoria | null> {
+  const r = convocatoriaSchema.safeParse((await refConfig().get()).data()?.convocatoria);
+  return r.success ? r.data : null;
+}
+export async function fijarConvocatoria(c: Convocatoria | null, actor: Actor) {
+  await refConfig().set({ convocatoria: c, convocatoria_actualizada_en: FieldValue.serverTimestamp(), convocatoria_actualizada_por: actor.correo }, { merge: true });
+  await db().collection("auditoria_enlace_postulaciones").add({ accion: "convocatoria", convocatoria: c, por_uid: actor.uid, por_correo: actor.correo, en: FieldValue.serverTimestamp() });
+}
+
+// ---- documents ----
+export type DocumentoVista = DocumentoVigente & { id_documento: string; nombre: string; mime: string; bytes: number; sha256: string; actor: string; origen: string; fuera_de_termino: boolean };
+
+type Guardado = { tipo: string; persona: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null };
+
+async function guardados(ref: DocumentReference) {
+  return (await ref.collection("documentos").get()).docs.map((s) => ({ id: s.id, ...(s.data() as Guardado) }));
+}
+/** Live set: confirmed and not withdrawn. */
+const vigentes = (todos: Awaited<ReturnType<typeof guardados>>) => todos.filter((d) => d.confirmado && !d.retirado_en).map((d) => ({ ...d, recibido_en: String(d.recibido_en) }));
+
+async function abierta(id: string) {
+  const ref = refPostulacion(id);
+  const d = (await ref.get()).data();
+  if (!d) throw new PostulacionError(404, "Postulación no encontrada");
+  if (d.estado === "valido") throw new PostulacionError(409, "La postulación ya fue validada y no se puede modificar");
+  return { ref, d };
+}
+
+/** The checklist of a postulación and (for staff) its live documents. */
+export async function chequeo(id: string) {
+  const ref = refPostulacion(id);
+  const [snap, todos, c] = await Promise.all([ref.get(), guardados(ref), convocatoriaActual()]);
+  const d = snap.data();
+  if (!d) throw new PostulacionError(404, "Postulación no encontrada");
+  const docs = vigentes(todos);
+  const documentos: DocumentoVista[] = docs.map((x) => ({
+    id_documento: x.id, tipo: x.tipo, persona: x.persona, nombre: x.nombre, mime: x.mime, bytes: x.bytes, sha256: String(x.sha256), expedido_en: x.expedido_en,
+    recibido_en: String(x.recibido_en), actor: x.actor, origen: x.origen, fuera_de_termino: !!c && fueraDeTermino(String(x.recibido_en), c.cierre),
+  }));
+  return {
+    convocatoria: c ? { nombre: c.nombre, apertura: c.apertura, cierre: c.cierre } : null,
+    requisitos: listaDeChequeo(d as never, documentos, c, String(d.fecha_bogota)),
+    documentos,
+    editable: d.estado !== "valido",
+  };
+}
+
+/**
+ * Rewrites `faltantes` of a postulación with its data and its documents as they are now. Called after every change of
+ * documents, after create/edit, and right before validating (so a record saved before the convocatoria existed, or
+ * between two writes, is never validated on a stale list).
+ */
+export async function recalcularFaltantes(id: string) {
+  const ref = refPostulacion(id);
+  const [snap, todos, c] = await Promise.all([ref.get(), guardados(ref), convocatoriaActual()]);
+  const d = snap.data();
+  if (!d || d.estado === "valido") return;
+  const lista = listaDeChequeo(d as never, vigentes(todos), c, String(d.fecha_bogota));
+  const faltantes = calcularFaltantes(d as never, faltantesDocumentos(lista));
+  await ref.update({ faltantes, completa: faltantes.length === 0 });
+  return faltantes;
+}
+
+/** Step 1: validated metadata -> a record waiting for its file, and the presigned PUT to send it. */
+export async function prepararDocumento(id: string, meta: MetaDocumento, actor: Actor | null) {
+  const { ref, d } = await abierta(id);
+  const [todos, c] = await Promise.all([guardados(ref), convocatoriaActual()]);
+  // Only documents this postulación is asked for, and only for its own people.
+  const pedido = listaDeChequeo(d as never, [], c, String(d.fecha_bogota)).some((q) => q.tipo === meta.tipo && q.persona === meta.persona);
+  if (!pedido) throw new DocumentoError(422, "Este documento no hace parte de los requisitos de la postulación");
+  // ponytail: approximate cap (no transaction); unconfirmed records count too, so abandoned uploads cannot pile up.
+  if (todos.filter((x) => !x.retirado_en).length >= MAX_DOCUMENTOS) throw new DocumentoError(409, `La postulación ya tiene el máximo de ${MAX_DOCUMENTOS} documentos`);
+  const idDocumento = randomUUID();
+  const key = `postulaciones/${id}/documentos/${idDocumento}.${EXTENSIONES[meta.mime]}`;
+  const registro: Guardado = { ...meta, key, actor: quien(actor), origen: actor ? "funcionario" : "publico", confirmado: false };
+  await ref.collection("documentos").doc(idDocumento).set({ ...registro, creado_en: FieldValue.serverTimestamp() });
+  return { id_documento: idDocumento, ...(await firmarSubida(key, meta.mime, meta.bytes)) };
+}
+
+/** Step 2: the file is in the bucket; check its real content and count it. Idempotent. */
+export async function confirmarDocumento(id: string, idDocumento: string, actor: Actor | null) {
+  const { ref } = await abierta(id);
+  const refDoc = ref.collection("documentos").doc(idDocumento);
+  const g = (await refDoc.get()).data() as Guardado | undefined;
+  if (!g || g.retirado_en) throw new PostulacionError(404, "Documento no encontrado");
+  if (!g.confirmado) {
+    const datos = await leerObjeto(g.key);
+    if (!datos) throw new DocumentoError(409, "El archivo todavía no se ha recibido. Intente subirlo de nuevo.");
+    if (datos.length !== g.bytes || !coincideContenido(g.mime, datos)) {
+      await borrarObjeto(g.key);
+      await refDoc.delete();
+      throw new DocumentoError(415, "El contenido del archivo no corresponde a un PDF, JPG o PNG válido");
+    }
+    const recibido = isoBogota();
+    await refDoc.update({ confirmado: true, sha256: createHash("sha256").update(datos).digest("hex"), recibido_en: recibido, recibido_ts: FieldValue.serverTimestamp() });
+    await ref.collection("historial").add({ tipo: "documento", accion: "subir", documento_tipo: g.tipo, persona: g.persona, por_uid: actor?.uid ?? null, por_nombre: actor?.correo ?? "Ciudadano (formulario público)", en: FieldValue.serverTimestamp() });
+  }
+  return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
+}
+
+/** Staff only. The record and the file are kept (append-only spirit); the document just stops counting. */
+export async function retirarDocumento(id: string, idDocumento: string, actor: Actor) {
+  const { ref } = await abierta(id);
+  const refDoc = ref.collection("documentos").doc(idDocumento);
+  const g = (await refDoc.get()).data() as Guardado | undefined;
+  if (!g || !g.confirmado) throw new PostulacionError(404, "Documento no encontrado");
+  if (!g.retirado_en) {
+    await refDoc.update({ retirado_en: isoBogota(), retirado_por: actor.correo });
+    await ref.collection("historial").add({ tipo: "documento", accion: "retirar", documento_tipo: g.tipo, persona: g.persona, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
+  }
+  return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
+}
+
+/** Staff only. Short-lived link to see a document. The access is logged BEFORE the link exists. */
+export async function enlaceDocumento(id: string, idDocumento: string, actor: Actor, userAgent: string) {
+  const ref = refPostulacion(id);
+  const g = (await ref.collection("documentos").doc(idDocumento).get()).data() as Guardado | undefined;
+  if (!g || !g.confirmado) throw new PostulacionError(404, "Documento no encontrado");
+  await ref.collection("accesos_adjuntos").add({ uid: actor.uid, correo: actor.correo, tipo: `documento:${idDocumento}`, accedido_en: FieldValue.serverTimestamp(), user_agent: userAgent.slice(0, 200) });
+  return { url: await firmarLectura(g.key), nombre: g.nombre, mime: g.mime };
+}
+
+/**
+ * Keys of every file of a postulación (withdrawn and unconfirmed included), read BEFORE the postulación is deleted;
+ * `borrarArchivos` removes them once the audited delete went through, so no personal file outlives its record.
+ */
+export async function llavesDe(id: string): Promise<string[]> {
+  return (await guardados(refPostulacion(id))).map((d) => d.key);
+}
+export const borrarArchivos = (llaves: readonly string[]) => Promise.all(llaves.map((k) => borrarObjeto(k)));

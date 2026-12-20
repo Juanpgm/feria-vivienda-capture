@@ -3,6 +3,7 @@ import { respuesta } from "@/modules/auth/server/api";
 import { requireSesion } from "@/modules/auth/server/sesion";
 import { conPostulacion, idValido } from "@/modules/postulacion/server/api";
 import { entradaEdicion, MAX_CUERPO } from "@/modules/postulacion/server/entrada";
+import { borrarArchivos, llavesDe, recalcularFaltantes } from "@/modules/postulacion/server/documentos.repo";
 import { borrarPostulacion, editarPostulacion } from "@/modules/postulacion/server/postulaciones.repo";
 
 export const runtime = "nodejs";
@@ -16,7 +17,7 @@ export function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
     if (Number(req.headers.get("content-length") ?? 0) > MAX_CUERPO) return respuesta(413, { error: "El envío es demasiado grande" });
     const e = entradaEdicion(await req.json().catch(() => ({})));
     await editarPostulacion(id, e, actor);
-    return respuesta(200, { id, faltantes: e.faltantes });
+    return respuesta(200, { id, faltantes: (await recalcularFaltantes(id)) ?? e.faltantes });
   });
 }
 
@@ -29,6 +30,9 @@ export function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
     const { id } = await ctx.params;
     if (!idValido(id)) return respuesta(404, { error: "Postulación no encontrada" });
     const { motivo } = borrado.parse(await req.json().catch(() => ({})));
-    return respuesta(200, await borrarPostulacion(id, motivo, actor));
+    const llaves = await llavesDe(id);
+    const borrada = await borrarPostulacion(id, motivo, actor);
+    await borrarArchivos(llaves);
+    return respuesta(200, borrada);
   });
 }

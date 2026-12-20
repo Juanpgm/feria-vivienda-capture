@@ -44,6 +44,18 @@ export async function borrarObjeto(key: string) {
 export const firmarLectura = (key: string) =>
   getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn: LECTURA_SEGUNDOS });
 
+/** The bytes of a stored object, or null when it is not there. For server-side checks of small files (a document of at most 10 MiB). */
+export async function leerObjeto(key: string): Promise<Uint8Array | null> {
+  try {
+    const r = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
+    return r.Body ? await r.Body.transformToByteArray() : null;
+  } catch (e) {
+    const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (status === 404 || status === 403 || (e as Error).name === "NoSuchKey") return null;
+    throw e;
+  }
+}
+
 /** Size and type of an uploaded object, or null when it is not there (yet). */
 export async function verificarObjeto(key: string): Promise<{ bytes: number; content_type: string } | null> {
   try {

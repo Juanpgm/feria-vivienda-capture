@@ -2,7 +2,8 @@ import type { NextResponse } from "next/server";
 import { conErrores, respuesta } from "@/modules/auth/server/api";
 import { requireSesion, type Sesion } from "@/modules/auth/server/sesion";
 import { AdjuntoError } from "@/modules/documentos/server/adjuntos.repo";
-import { formularioHabilitado, PostulacionError, verificarAccesoPublico } from "./postulaciones.repo";
+import { DocumentoError } from "../domain/documento";
+import { formularioHabilitado, frenoConsulta, PostulacionError, verificarAccesoPublico, verificarCargaPublica } from "./postulaciones.repo";
 
 /** conErrores + the module's own errors (status and extra fields such as `campos`, `radicado`, `faltantes`). */
 export const conPostulacion = (fn: () => Promise<NextResponse>) =>
@@ -11,7 +12,7 @@ export const conPostulacion = (fn: () => Promise<NextResponse>) =>
       return await fn();
     } catch (e) {
       if (e instanceof PostulacionError) return respuesta(e.status, { error: e.message, ...e.extra });
-      if (e instanceof AdjuntoError) return respuesta(e.status, { error: e.message });
+      if (e instanceof AdjuntoError || e instanceof DocumentoError) return respuesta(e.status, { error: e.message });
       throw e;
     }
   });
@@ -41,3 +42,20 @@ export async function puertaPublica(req: Request): Promise<{ sesion: Sesion | nu
 export const ipDe = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "desconocida";
 
 export const idValido = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
+
+export const CABECERA_CARGA = "x-carga-postulacion";
+
+/**
+ * Who may attach documents to postulación `id` and see its checklist: an approved official, or the citizen holding the
+ * upload permission issued when THAT postulación was created (useless for any other). Returns the staff session or
+ * null for the citizen; throws otherwise.
+ */
+export async function accesoCarga(req: Request, id: string): Promise<Sesion | null> {
+  const sesion = await sesionOpcional();
+  if (sesion) return sesion;
+  const v = verificarCargaPublica(req.headers.get(CABECERA_CARGA), id);
+  if (v === "vencido") throw new PostulacionError(401, "El tiempo para adjuntar documentos terminó. Un funcionario puede cargarlos en el punto de atención.");
+  if (v !== "ok") throw new PostulacionError(403, "No tiene acceso a esta postulación");
+  if (await frenoConsulta(ipDe(req))) throw new PostulacionError(429, "Demasiadas solicitudes. Espere unos minutos e intente de nuevo.");
+  return null;
+}

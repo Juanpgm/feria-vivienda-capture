@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firmarAcceso, vencimiento, verificarAcceso } from "./accesoQr";
+import { CARGA_SEGUNDOS, firmarAcceso, firmarCarga, vencimiento, verificarAcceso, verificarCarga } from "./accesoQr";
 
 const clave = Buffer.from("clave-de-prueba");
 const ahora = Date.UTC(2026, 10, 19, 15, 0, 0); // 10:00 in Bogota
@@ -27,5 +27,26 @@ describe("código de acceso del QR", () => {
   it("expires at the end of the last day in Bogota", () => {
     expect(new Date(vencimiento(1, ahora) * 1000).toISOString()).toBe("2026-11-20T04:59:59.000Z"); // 19 Nov 23:59:59 Bogota
     expect(new Date(vencimiento(7, ahora) * 1000).toISOString()).toBe("2026-11-26T04:59:59.000Z");
+  });
+});
+
+describe("permiso de carga del ciudadano", () => {
+  const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  it("works for its own postulación during one hour", () => {
+    const { token, exp } = firmarCarga(clave, A, ahora);
+    expect(exp).toBe(Math.floor(ahora / 1000) + CARGA_SEGUNDOS);
+    expect(verificarCarga(clave, token, A, ahora + 59 * 60_000)).toBe("ok");
+  });
+  it("is useless for another postulación", () => {
+    expect(verificarCarga(clave, firmarCarga(clave, A, ahora).token, B, ahora)).toBe("invalido");
+  });
+  it("expires", () => {
+    expect(verificarCarga(clave, firmarCarga(clave, A, ahora).token, A, ahora + 61 * 60_000)).toBe("vencido");
+  });
+  it("rejects forged, tampered or missing permissions", () => {
+    const { token } = firmarCarga(clave, A, ahora);
+    const tardio = `${Number(token.split(".")[0]) + 9999}.${token.split(".")[1]}`;
+    for (const t of [undefined, null, "", "x", tardio, firmarCarga(Buffer.from("otra"), A, ahora).token]) expect(verificarCarga(clave, t, A, ahora)).toBe("invalido");
   });
 });

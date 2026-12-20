@@ -29,6 +29,26 @@ export function verificarAcceso(secreto: Buffer, token: string | undefined | nul
   return { ok: true, exp };
 }
 
+// ---- upload permission of a citizen: bound to ONE postulación (the one they just created) and short-lived. It lets
+// them attach documents to it and see its checklist, nothing else; it is useless for any other postulación.
+export const CARGA_SEGUNDOS = 60 * 60;
+const firmaCarga = (secreto: Buffer, id: string, exp: number) => createHmac("sha256", secreto).update(`carga-postulacion:${id}:${exp}`).digest("base64url").slice(0, 32);
+
+export function firmarCarga(secreto: Buffer, id: string, ahora = Date.now()) {
+  const exp = Math.floor(ahora / 1000) + CARGA_SEGUNDOS;
+  return { token: `${exp}.${firmaCarga(secreto, id, exp)}`, exp };
+}
+
+export function verificarCarga(secreto: Buffer, token: string | undefined | null, id: string, ahora = Date.now()): "ok" | "invalido" | "vencido" {
+  const m = /^(\d{10})\.([A-Za-z0-9_-]{32})$/.exec(token ?? "");
+  if (!m) return "invalido";
+  const exp = Number(m[1]);
+  const esperado = Buffer.from(firmaCarga(secreto, id, exp));
+  const dado = Buffer.from(m[2]);
+  if (esperado.length !== dado.length || !timingSafeEqual(esperado, dado)) return "invalido";
+  return exp * 1000 <= ahora ? "vencido" : "ok";
+}
+
 /** Expiry of a code issued now for `dias` days: end of that day in Bogota (UTC-5), so a poster lasts whole days. */
 export function vencimiento(dias: VigenciaDias, ahora = Date.now()): number {
   const bogota = new Date(ahora - 5 * 3600_000);
