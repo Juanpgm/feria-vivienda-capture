@@ -80,16 +80,29 @@ describe("requisitosPara (same codes, numerals and options as the SVSH requireme
     expect(req("certificado_vecindad").opciones).toMatchObject([{ tipo: "certificado_vecindad", max_dias: 90, referencia: "postulacion" }]);
   });
 
-  it("offers score supports as optional: Sisbén, the conditions of anyone in the household, cesantías with a value", () => {
-    const r = registro({ solicitante: { sisben: true, sisben_grupo: "B", condiciones_especiales: ["victima_conflicto", "veterano_fuerza_publica", "indigena"] }, integrantes: [{ ...hijo, condiciones_especiales: ["discapacidad"] }], cesantias: 1_000_000 });
-    const opcionales = lista(r).filter((q) => !q.obligatorio);
-    expect(opcionales.map((q) => q.codigo)).toEqual(["certificado_sisben", "certificado_discapacidad", "certificado_victima_conflicto", "certificado_fuerza_publica", "certificado_cesantias"]);
-    expect(opcionales.every((q) => q.numeral === null && q.motivo === "Soporte para el puntaje")).toBe(true);
+  it("a declared condition makes its support mandatory, for the person who declares it; nothing declared asks nothing", () => {
+    const r = registro({ solicitante: { condiciones_especiales: ["victima_conflicto", "veterano_fuerza_publica", "indigena"] }, integrantes: [{ ...hijo, condiciones_especiales: ["discapacidad", "victima_conflicto"] }] });
+    const soportes = lista(r).filter((q) => q.numeral === null);
+    // The applicant keeps the SVSH document type; a member's carries their key, as their identity document does.
+    expect(soportes.map((q) => [q.codigo, q.persona, q.obligatorio])).toEqual([
+      ["certificado_victima_conflicto", "1144555666", true],
+      ["certificado_fuerza_publica", "1144555666", true],
+      ["certificado_discapacidad_miembro_1100000001", "1100000001", true],
+      ["certificado_victima_conflicto_miembro_1100000001", "1100000001", true],
+    ]);
+    expect(soportes[0]).toMatchObject({ etiqueta: "Certificado de víctima (RUV) de titular", motivo: "Declaró: Víctima del conflicto", opciones: [{ tipo: "certificado_victima_conflicto" }] });
+    expect(soportes[2]).toMatchObject({ etiqueta: "Certificado de discapacidad de LUIS PEREZ", opciones: [{ tipo: "certificado_discapacidad_miembro_1100000001" }] });
+    expect(lista(registro()).some((q) => q.numeral === null)).toBe(false);
+  });
+
+  it("Sisbén and cesantías are asked, as mandatory, only when declared", () => {
+    const r = registro({ solicitante: { sisben: true, sisben_grupo: "B" }, cesantias: 1_000_000 });
+    expect(lista(r).filter((q) => q.numeral === null).map((q) => [q.codigo, q.obligatorio])).toEqual([["certificado_sisben", true], ["certificado_cesantias", true]]);
     expect(codigos(registro({ cesantias: 0 }))).not.toContain("certificado_cesantias");
     expect(codigos(registro({ solicitante: { sisben: true, sisben_grupo: null } }))).not.toContain("certificado_sisben");
   });
 
-  it("the condition that covers two SVSH supports offers both documents", () => {
+  it("the condition that covers two SVSH supports accepts either document", () => {
     const r = registro({ solicitante: { condiciones_especiales: ["madre_padre_comunitario"] } });
     expect(req("certificado_madre_comunitaria", r).opciones.map((o) => o.tipo)).toEqual(["certificado_madre_comunitaria", "soporte_cuidador_discapacidad"]);
   });
@@ -157,7 +170,7 @@ describe("faltantes with documents", () => {
     expect(f).toContainEqual({ ruta: "documentos.cedula_miembro_1100000001", etiqueta: "Documento: Tarjeta de identidad de LUIS PEREZ" });
     expect(f).toContainEqual({ ruta: "documentos.propiedad_inmueble_afectado", etiqueta: "Documento: Propiedad o posesión del inmueble afectado por el sismo (falta la fecha de expedición)" });
     expect(f.map((x) => x.ruta)).not.toContain("documentos.cedula_titular");
-    expect(f.map((x) => x.ruta)).not.toContain("documentos.certificado_sisben"); // optional
+    expect(f.map((x) => x.ruta)).toContain("documentos.certificado_sisben"); // declared, so it blocks
   });
   it("adds nothing when there is no profile, so today's postulaciones keep their faltantes", () => {
     expect(faltantesDocumentos(listaDeChequeo(r, [], null, HOY))).toEqual([]);

@@ -55,7 +55,7 @@ Se portó la lógica del SVSH. El detalle está en `contrato-documentos.md`; en 
 
 ## 8. Límites conocidos
 
-- Los requisitos son un porte de `requirements_for`: mismos códigos, tipos de documento, numerales y plazos. Diferencias: un solo requisito `vinculo_conyugal` en lugar de `vinculo_matrimonial` y `union_marital`, y los soportes de puntaje salen de las condiciones declaradas por cualquier persona del hogar.
+- Los requisitos son un porte de `requirements_for`: mismos códigos, tipos de documento, numerales y plazos. Diferencias: un solo requisito `vinculo_conyugal` en lugar de `vinculo_matrimonial` y `union_marital`, y los soportes de condiciones (discapacidad, víctima, sector salud, etc.) son obligatorios para la persona que declara la condición, titular o integrante; allá son opcionales y solo del titular.
 - No hay documentos definidos para las modalidades 2 a 10.
 - No hay convocatorias múltiples; la postulación no guarda a cuál pertenece.
 - No hay puntaje, ranking ni estados posteriores a la validación.

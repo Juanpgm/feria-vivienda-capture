@@ -8,6 +8,7 @@
 // The person is part of the code (`cedula_miembro_<documento>`), as in the SVSH.
 import { calcularEdad } from "@/modules/composicion/domain/derivaciones";
 import { fechaBogota } from "@/shared/tiempo";
+import { CONDICIONES_ESPECIALES } from "./catalogos";
 import type { Faltante } from "./faltantes";
 
 export type Convocatoria = {
@@ -30,8 +31,9 @@ export type Requisito = {
   codigo: string;
   etiqueta: string;
   opciones: readonly Opcion[];
-  /** Numeral of article 2 that asks for it; null for score supports. A requirement with a numeral is mandatory. */
+  /** Numeral of article 2 that asks for it; null for the supports of what the household declares. */
   numeral: number | null;
+  /** Everything listed is mandatory: the minimum of article 2 always, a support only when its condition is declared. */
   obligatorio: boolean;
   motivo: string;
   /** Who it belongs to, to group the list on screen: the person's document number, or "hogar". Not part of the SVSH model. */
@@ -46,7 +48,7 @@ type Registro = {
 };
 
 const HOGAR = "hogar";
-const requisito = (codigo: string, etiqueta: string, opciones: readonly Opcion[], numeral: number | null, motivo = "", persona = HOGAR): Requisito => ({ codigo, etiqueta, opciones, numeral, obligatorio: numeral !== null, motivo, persona });
+const requisito = (codigo: string, etiqueta: string, opciones: readonly Opcion[], numeral: number | null, motivo = "", persona = HOGAR): Requisito => ({ codigo, etiqueta, opciones, numeral, obligatorio: true, motivo, persona });
 /** A requirement met by one document type, whose type is the requirement code. */
 const unico = (codigo: string, etiqueta: string, numeral: number | null, motivo = "", persona = HOGAR, limite: Pick<Opcion, "max_dias" | "referencia"> = {}) =>
   requisito(codigo, etiqueta, [{ tipo: codigo, etiqueta, ...limite }], numeral, motivo, persona);
@@ -89,11 +91,12 @@ const DEL_HOGAR: readonly Requisito[] = [
   requisito("autorizacion_datos", "Autorización de tratamiento de datos personales firmada por el jefe de hogar", [{ tipo: "autorizacion_datos", etiqueta: "Formato de autorización firmado" }], 9),
 ];
 
-const PUNTAJE = "Soporte para el puntaje";
 /**
- * Score supports (never mandatory), in the SVSH order. Left: the special conditions of this app's format that call for
- * each one. The SVSH asks these as yes/no questions about the household; here anyone in the household declaring the
- * condition calls for the support. Conditions of the format with no SVSH support (indígena, LGBTI, ...) ask for nothing.
+ * Supports of what a person declares, in the SVSH order. Left: the special conditions of this app's format that call
+ * for each one. Asked only from the person who declares the condition, and then mandatory (decision of the Secretaría,
+ * 2026-12-20; in the SVSH they are optional score supports asked about the applicant only). The applicant's document
+ * keeps the SVSH type; a member's adds their key. Conditions of the format with no SVSH support (indígena, LGBTI, ...)
+ * ask for nothing: no rule names a document for them.
  */
 const SOPORTES: readonly (readonly [readonly string[], string, string, Opcion?])[] = [
   [["discapacidad"], "certificado_discapacidad", "Certificado de discapacidad"],
@@ -138,6 +141,16 @@ function ingresos(p: Persona, sufijo: string, nombre: string, persona: string): 
   return [];
 }
 
+function soportes(p: Persona, sufijo: string, nombre: string, persona: string): Requisito[] {
+  const suyas = Array.isArray(p.condiciones_especiales) ? (p.condiciones_especiales as string[]) : [];
+  return SOPORTES.flatMap(([de, tipo, etiqueta, otra]) => {
+    const declarada = de.find((cond) => suyas.includes(cond));
+    if (!declarada) return [];
+    const opciones = [{ tipo, etiqueta }, ...(otra ? [otra] : [])].map((o) => ({ ...o, tipo: o.tipo + sufijo }));
+    return [requisito(tipo + sufijo, `${etiqueta} de ${nombre}`, opciones, null, `Declaró: ${CONDICIONES_ESPECIALES[declarada as keyof typeof CONDICIONES_ESPECIALES] ?? declarada}`, persona)];
+  });
+}
+
 /** The requirements of this record. Empty without a convocatoria under the 386, without a profile, or for a modality the profile does not cover. */
 export function requisitosPara(r: Registro, c: Convocatoria | null, hoy: string = fechaBogota()): Requisito[] {
   const perfil = c?.perfil_documentos ? PERFILES[c.perfil_documentos] : undefined;
@@ -154,11 +167,10 @@ export function requisitosPara(r: Registro, c: Convocatoria | null, hoy: string 
   out.push(...DEL_HOGAR);
 
   if (r.solicitante.sisben === true && typeof r.solicitante.sisben_grupo === "string" && "ABCD".includes(r.solicitante.sisben_grupo))
-    out.push(unico("certificado_sisben", "Certificado del Sisbén IV", null, PUNTAJE));
-  const condiciones = new Set([r.solicitante, ...r.hogar.integrantes].flatMap((p) => (Array.isArray(p.condiciones_especiales) ? (p.condiciones_especiales as string[]) : [])));
-  for (const [de, tipo, etiqueta, otra] of SOPORTES)
-    if (de.some((cond) => condiciones.has(cond))) out.push(requisito(tipo, etiqueta, [{ tipo, etiqueta }, ...(otra ? [otra] : [])], null, PUNTAJE));
-  if ((r.postulacion.recursos?.cesantias?.valor ?? 0) > 0) out.push(unico("certificado_cesantias", "Certificado del fondo de cesantías", null, PUNTAJE));
+    out.push(unico("certificado_sisben", "Certificado del Sisbén IV", null, "Declaró estar en el Sisbén", titular));
+  out.push(...soportes(r.solicitante, "", "titular", titular));
+  for (const { m, llave, nombre } of miembros) out.push(...soportes(m, `_miembro_${llave}`, nombre, llave));
+  if ((r.postulacion.recursos?.cesantias?.valor ?? 0) > 0) out.push(unico("certificado_cesantias", "Certificado del fondo de cesantías", null, "Declaró cesantías como fuente de recursos"));
   return out;
 }
 

@@ -25,9 +25,9 @@ Cómo funciona el modelo:
 - Un **requisito** (`codigo`) se cumple con **cualquiera de sus opciones**. Cada opción es un tipo de documento (`tipo`), con su propio plazo.
 - Un documento se asocia a los requisitos solo por su `tipo`. Un mismo documento puede cumplir dos requisitos: la carta de asignación del subsidio familiar cumple el vínculo conyugal y los recursos.
 - La persona va dentro del código: `cedula_miembro_<llave>`. La llave es el número de documento del integrante si tiene de 3 a 15 dígitos y no se repite; si no, `pos<N>` con su posición en el hogar. No hay campo `persona` en el registro del documento.
-- Es obligatorio el requisito que tiene numeral del artículo 2.
+- En el SVSH es obligatorio el requisito que tiene numeral del artículo 2. En feria-vivienda es obligatorio todo lo que aparece en la lista (ver "Soportes de lo declarado").
 
-### Obligatorios, en el orden de la lista
+### Mínimos: se piden siempre o por la composición del hogar
 
 | Numeral | `codigo` | Se pide cuando | Opciones (`tipo`) | Plazo |
 |---|---|---|---|---|
@@ -43,9 +43,34 @@ Cómo funciona el modelo:
 | 8 | `certificado_vecindad` | siempre | `certificado_vecindad` | 90 días, postulación |
 | 9 | `autorizacion_datos` | siempre | `autorizacion_datos` | no |
 
-### Soportes de puntaje (sin numeral, nunca bloquean)
+### Soportes de lo declarado (sin numeral)
 
-`certificado_sisben`, `certificado_discapacidad`, `certificado_victima_conflicto`, `soporte_violencia_genero`, `soporte_cuidador_discapacidad`, `soporte_poblacion_campesina`, `certificado_reincorporado`, `certificado_reciclador`, `certificado_vinculacion_oficial`, `certificado_vinculacion_distrito`, `certificado_servidor_salud`, `certificado_junta_local`, `certificado_junta_comunal`, `certificado_fuerza_publica`, `certificado_deportista`, `certificado_madre_comunitaria`, `certificado_cesantias`.
+Se piden solo a la persona que declara la condición. Si nadie la declara, no aparecen.
+
+| Declara | `tipo` del titular |
+|---|---|
+| Sisbén, grupo A a D (solo titular) | `certificado_sisben` |
+| Persona con discapacidad | `certificado_discapacidad` |
+| Víctima del conflicto (incluye desplazamiento) | `certificado_victima_conflicto` |
+| Mujer víctima de violencia de género | `soporte_violencia_genero` |
+| Campesino | `soporte_poblacion_campesina` |
+| Desmovilizado | `certificado_reincorporado` |
+| Reciclador de oficio | `certificado_reciclador` |
+| Docente oficial | `certificado_vinculacion_oficial` |
+| Empleado público o trabajador oficial | `certificado_vinculacion_distrito` |
+| Sector de la salud | `certificado_servidor_salud` |
+| Miembro de JAL | `certificado_junta_local` |
+| Miembro de JAC | `certificado_junta_comunal` |
+| Fuerza Pública o veterano | `certificado_fuerza_publica` |
+| Deportista de alto rendimiento | `certificado_deportista` |
+| Madre o padre comunitario, o cuidador | `certificado_madre_comunitaria` o `soporte_cuidador_discapacidad` |
+| Cesantías con valor (hogar) | `certificado_cesantias` |
+
+Cuando quien declara es un integrante, el `tipo` lleva su llave: `certificado_discapacidad_miembro_<llave>`.
+
+**Diferencia de regla con el SVSH (decisión de la Secretaría, 2026-12-20):** en feria-vivienda estos soportes son **obligatorios** cuando se declara la condición y bloquean la validación. En el SVSH son opcionales (solo puntaje) y se preguntan únicamente del titular. Los tipos con `_miembro_` no existen en el SVSH.
+
+Las condiciones del formato sin soporte definido no piden documento: indígena, afrocolombiano, cabeza de hogar, adulto mayor, reubicado por alto riesgo, LGBTI, Rrom y población joven. Ninguna norma recibida nombra un documento para ellas.
 
 ### Diferencias de feria-vivienda, por los datos que captura su formato
 
@@ -55,7 +80,7 @@ Cómo funciona el modelo:
 | Cónyuge | integrante con parentesco `spouse` | integrante con parentesco `conyuge` ("cónyuge o compañero(a)") |
 | Ocupación | `employee`, `self_employed` | `empleado`, `independiente` |
 | Sisbén | `titular.categoria_sisben` en A, B, C o D | `solicitante.sisben` es sí y `sisben_grupo` en A, B, C o D |
-| Condiciones de puntaje | preguntas sí/no en `condiciones_titular` | la condición declarada por cualquier persona del hogar (`condiciones_especiales`). Correspondencia en `SOPORTES` de `requisitos.ts` |
+| Condiciones | preguntas sí/no en `condiciones_titular`; soporte opcional | `condiciones_especiales` de cada persona; soporte obligatorio para quien la declara. Correspondencia en `SOPORTES` de `requisitos.ts` |
 | Madre comunitaria y cuidador | dos condiciones, dos soportes | una sola condición del formato: el requisito `certificado_madre_comunitaria` acepta también `soporte_cuidador_discapacidad` |
 | Cesantías | `recursos.cesantias` mayor que cero | `postulacion.recursos.cesantias.valor` mayor que cero |
 
