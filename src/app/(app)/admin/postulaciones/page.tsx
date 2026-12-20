@@ -1,5 +1,7 @@
 import { sesionOLogin } from "@/modules/auth/server/guard";
+import { convocatoriaActual } from "@/modules/postulacion/server/documentos.repo";
 import { formularioHabilitado } from "@/modules/postulacion/server/postulaciones.repo";
+import { PanelConvocatoria } from "@/modules/postulacion/ui/PanelConvocatoria";
 import { PanelFormulario } from "@/modules/postulacion/ui/PanelFormulario";
 import { Card } from "@/shared/ui/Card";
 
@@ -12,6 +14,9 @@ export default async function AdminPostulaciones() {
       <h1 className="text-2xl font-bold text-primary-strong">Formulario de postulación al subsidio</h1>
       <Card title="Acceso público (código QR)">
         <PanelFormulario inicial={await formularioHabilitado()} />
+      </Card>
+      <Card title="Convocatoria y documentos exigidos">
+        <PanelConvocatoria inicial={await convocatoriaActual()} />
       </Card>
     </div>
   );

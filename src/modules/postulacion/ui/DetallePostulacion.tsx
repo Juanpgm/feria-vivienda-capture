@@ -11,6 +11,7 @@ import {
 import type { PostulacionVista } from "../server/postulaciones.repo";
 import { BotonBorrar } from "./BotonBorrar";
 import { BotonValidar } from "./BotonValidar";
+import { ListaDocumentos } from "./ListaDocumentos";
 import { QrPostulacion } from "./QrPostulacion";
 
 type Fila = [string, unknown];
@@ -18,6 +19,7 @@ const EVENTOS: Record<string, { titulo: string; punto: string }> = {
   creacion: { titulo: "Postulación registrada", punto: "bg-primary" },
   edicion: { titulo: "Datos editados", punto: "bg-accent" },
   validacion: { titulo: "Postulación validada", punto: "bg-success" },
+  documento: { titulo: "Documento cargado o retirado", punto: "bg-accent" },
 };
 const SIN = "Sin información";
 const de = (o: Record<string, string>, v: unknown) => (typeof v === "string" && v in o ? o[v] : v);
@@ -57,7 +59,8 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
   const po = p.postulacion;
   const condiciones = (s.condiciones_especiales as string[]).map((c) => de(CONDICIONES_ESPECIALES, c) as string);
   const foto = (tipo: string) => `/api/postulaciones/${p.id}/adjuntos/${tipo}`;
-  const completar = (ruta: string) => `/postulaciones/${p.id}/editar?campo=${encodeURIComponent(ruta)}`;
+  // Missing documents are attached on this page; missing data is completed in the form.
+  const completar = (ruta: string) => (ruta.startsWith("documentos.") ? "#documentos" : `/postulaciones/${p.id}/editar?campo=${encodeURIComponent(ruta)}`);
 
   return (
     <div className="flex flex-col gap-8">
@@ -113,6 +116,11 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
       ) : (
         <p role="status" className="rounded-lg border border-success p-3 font-semibold text-success">Todos los datos obligatorios están completos.</p>
       )}
+
+      <section aria-labelledby="documentos" className="flex flex-col gap-3">
+        <h2 id="documentos" className="scroll-mt-4 text-lg font-bold text-primary-strong">Documentos exigidos</h2>
+        <ListaDocumentos id={p.id} />
+      </section>
 
       <section aria-labelledby="fotos" className="flex flex-col gap-2">
         <h2 id="fotos" className="text-lg font-bold text-primary-strong">Documento de identidad</h2>

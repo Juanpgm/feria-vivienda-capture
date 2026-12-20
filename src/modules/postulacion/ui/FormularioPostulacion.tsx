@@ -25,6 +25,7 @@ import { BarraAvance } from "./Progreso";
 import { PasoHogar } from "./PasoHogar";
 import { PasoSolicitante } from "./PasoSolicitante";
 import { PasoSubsidio } from "./PasoSubsidio";
+import { ListaDocumentos } from "./ListaDocumentos";
 import { QrPostulacion } from "./QrPostulacion";
 import { IconoCheck } from "@/shared/ui/Iconos";
 
@@ -39,7 +40,7 @@ const claveBorrador = (uid: string, documento: string) => `postulacion:${uid}:${
 
 /** `campo`: field to open the edit on ("Completar" from the record): its step is shown and it gets the focus. */
 export type Edicion = { id: string; radicado: string; valores: Valores; campo?: string };
-type Resultado = { id: string; radicado: string; nombre: string; en: string };
+type Resultado = { id: string; radicado: string; nombre: string; en: string; carga?: string };
 
 /** Loads the device draft for this document (a blank one otherwise), then mounts the form. */
 export function FormularioPostulacion({ uid, documento, tipoDocumento, publico, edicion }: { uid: string; documento: string; tipoDocumento?: string; publico: boolean; edicion?: Edicion }) {
@@ -216,7 +217,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
         return;
       }
       const s = v.solicitante;
-      setResultado({ id: j.id, radicado: j.radicado, nombre: `${s.nombres} ${s.apellidos}`, en: new Date().toISOString() });
+      setResultado({ id: j.id, radicado: j.radicado, nombre: `${s.nombres} ${s.apellidos}`, en: new Date().toISOString(), carga: j.carga?.token });
     } catch (e) {
       setAviso((e as Error).message);
     } finally {
@@ -347,6 +348,14 @@ function Confirmacion({ r, publico }: { r: Resultado; publico: boolean }) {
         </div>
       </div>
       <QrPostulacion id={r.id} radicado={r.radicado} />
+      {/* Staff attach with their session; the citizen with the permission of the postulación just created. */}
+      {(!publico || r.carga) && (
+        <section aria-labelledby="conf-documentos" className="flex flex-col gap-3">
+          <h3 id="conf-documentos" className="text-lg font-bold text-primary-strong">Documentos de la postulación</h3>
+          {publico && <p className="text-sm text-muted">Puede adjuntarlos ahora, durante la próxima hora. Los que falten los recibe un funcionario en el punto de atención.</p>}
+          <ListaDocumentos id={r.id} carga={r.carga} />
+        </section>
+      )}
       <div>
         <h3 className="text-lg font-bold text-primary-strong">{SIGUIENTES_PASOS_TITULO}</h3>
         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5">
