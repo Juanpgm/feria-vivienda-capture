@@ -10,7 +10,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { adminDb } from "@/shared/firebase/admin";
-import { borrarObjeto, firmarLectura, firmarSubida, leerObjeto } from "@/shared/s3";
+import { borrarObjeto, firmarLectura, firmarSubida, leerObjeto, SUBIDA_SEGUNDOS } from "@/shared/s3";
 import { isoBogota } from "@/shared/tiempo";
 import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
@@ -36,7 +36,7 @@ export async function fijarConvocatoria(c: Convocatoria | null, actor: Actor) {
 // ---- documents ----
 export type DocumentoVista = DocumentoVigente & { id_documento: string; nombre: string; mime: string; bytes: number; sha256: string; actor: string; origen: string; fuera_de_termino: boolean };
 
-type Guardado = { tipo: string; persona: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null };
+type Guardado = { tipo: string; persona: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null; creado_ms?: number; rechazado?: boolean };
 
 async function guardados(ref: DocumentReference) {
   return (await ref.collection("documentos").get()).docs.map((s) => ({ id: s.id, ...(s.data() as Guardado) }));
@@ -88,19 +88,24 @@ export async function recalcularFaltantes(id: string) {
 }
 
 /** Step 1: validated metadata -> a record waiting for its file, and the presigned PUT to send it. */
-export async function prepararDocumento(id: string, meta: MetaDocumento, actor: Actor | null) {
+export async function prepararDocumento(id: string, meta: MetaDocumento, actor: Actor | null, ahora = Date.now()) {
   const { ref, d } = await abierta(id);
   const [todos, c] = await Promise.all([guardados(ref), convocatoriaActual()]);
   // Only documents this postulación is asked for, and only for its own people.
   const pedido = listaDeChequeo(d as never, [], c, String(d.fecha_bogota)).some((q) => q.tipo === meta.tipo && q.persona === meta.persona);
   if (!pedido) throw new DocumentoError(422, "Este documento no hace parte de los requisitos de la postulación");
-  // ponytail: approximate cap (no transaction); unconfirmed records count too, so abandoned uploads cannot pile up.
-  if (todos.filter((x) => !x.retirado_en).length >= MAX_DOCUMENTOS) throw new DocumentoError(409, `La postulación ya tiene el máximo de ${MAX_DOCUMENTOS} documentos`);
+  // The cap counts live documents, plus uploads still in flight: a prepared record holds a slot only while its upload
+  // link lives, so abandoned or failed uploads free themselves and can never lock the postulación.
+  // ponytail: approximate cap (no transaction); expired and rejected records stay as small rows, bounded by the per-IP brake.
+  const enCurso = (x: Guardado) => !x.confirmado && !x.rechazado && ahora - (x.creado_ms ?? 0) < SUBIDA_SEGUNDOS * 1000;
+  if (todos.filter((x) => (x.confirmado && !x.retirado_en) || enCurso(x)).length >= MAX_DOCUMENTOS) throw new DocumentoError(409, `La postulación ya tiene el máximo de ${MAX_DOCUMENTOS} documentos`);
   const idDocumento = randomUUID();
   const key = `postulaciones/${id}/documentos/${idDocumento}.${EXTENSIONES[meta.mime]}`;
-  const registro: Guardado = { ...meta, key, actor: quien(actor), origen: actor ? "funcionario" : "publico", confirmado: false };
+  // Sign first: if the link cannot be issued, no record is left behind.
+  const subida = await firmarSubida(key, meta.mime, meta.bytes);
+  const registro: Guardado = { ...meta, key, actor: quien(actor), origen: actor ? "funcionario" : "publico", confirmado: false, creado_ms: ahora };
   await ref.collection("documentos").doc(idDocumento).set({ ...registro, creado_en: FieldValue.serverTimestamp() });
-  return { id_documento: idDocumento, ...(await firmarSubida(key, meta.mime, meta.bytes)) };
+  return { id_documento: idDocumento, ...subida };
 }
 
 /** Step 2: the file is in the bucket; check its real content and count it. Idempotent. */
@@ -108,13 +113,15 @@ export async function confirmarDocumento(id: string, idDocumento: string, actor:
   const { ref } = await abierta(id);
   const refDoc = ref.collection("documentos").doc(idDocumento);
   const g = (await refDoc.get()).data() as Guardado | undefined;
-  if (!g || g.retirado_en) throw new PostulacionError(404, "Documento no encontrado");
+  if (!g || g.retirado_en || g.rechazado) throw new PostulacionError(404, "Documento no encontrado");
   if (!g.confirmado) {
     const datos = await leerObjeto(g.key);
     if (!datos) throw new DocumentoError(409, "El archivo todavía no se ha recibido. Intente subirlo de nuevo.");
     if (datos.length !== g.bytes || !coincideContenido(g.mime, datos)) {
       await borrarObjeto(g.key);
-      await refDoc.delete();
+      // The record is kept, marked: its upload link may still store another file under this key, and the key must stay
+      // known so that deleting the postulación removes it too. A rejected record never counts and cannot be confirmed.
+      await refDoc.update({ rechazado: true });
       throw new DocumentoError(415, "El contenido del archivo no corresponde a un PDF, JPG o PNG válido");
     }
     const recibido = isoBogota();

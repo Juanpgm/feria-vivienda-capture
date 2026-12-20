@@ -15,7 +15,8 @@ export function POST(req: Request) {
     const envio = entradaCreacion(await req.json().catch(() => ({})));
     const creada = await crearPostulacion(envio, sesion);
     // The required documents of the convocatoria count as pending from the start.
-    await recalcularFaltantes(creada.id);
+    // Best effort: the postulación is already stored, and the list is rebuilt again on every later change and before validating.
+    await recalcularFaltantes(creada.id).catch(() => undefined);
     // The citizen gets a short permission to attach documents to THIS postulación only; staff use their session.
     return respuesta(201, sesion ? creada : { ...creada, carga: emitirCarga(creada.id) });
   });

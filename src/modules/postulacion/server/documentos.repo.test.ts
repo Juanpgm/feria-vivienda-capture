@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// documentos.repo over an in-memory Firestore and S3 (no network). Started as the independent verifier's probes.
+const { store, s3 } = vi.hoisted(() => ({ store: new Map<string, Record<string, unknown>>(), s3: { objetos: new Map<string, Uint8Array>(), firmarFalla: false } }));
+
+vi.mock("@/shared/firebase/admin", () => {
+  let n = 0;
+  type Datos = Record<string, unknown>;
+  const docRef = (path: string): unknown => ({
+    id: path.split("/").pop(),
+    get: async () => ({ id: path.split("/").pop(), exists: store.has(path), data: () => store.get(path) }),
+    set: async (v: Datos, o?: { merge?: boolean }) => void store.set(path, o?.merge ? { ...store.get(path), ...v } : { ...v }),
+    update: async (v: Datos) => {
+      if (!store.has(path)) throw new Error("NOT_FOUND");
+      store.set(path, { ...store.get(path), ...v });
+    },
+    delete: async () => void store.delete(path),
+    collection: (c: string) => colRef(`${path}/${c}`),
+  });
+  const colRef = (path: string) => ({
+    doc: (id: string) => docRef(`${path}/${id}`),
+    add: async (v: Datos) => void store.set(`${path}/auto${n++}`, v),
+    get: async () => ({
+      docs: [...store].filter(([k]) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes("/")).map(([k, v]) => ({ id: k.split("/").pop(), data: () => v })),
+    }),
+  });
+  return { adminDb: () => ({ collection: (c: string) => colRef(c) }) };
+});
+vi.mock("@/shared/s3", () => ({
+  SUBIDA_SEGUNDOS: 900,
+  firmarSubida: async (key: string) => {
+    if (s3.firmarFalla) throw new Error("Falta S3_BUCKET_NAME");
+    return { url: `https://s3/${key}`, headers: {} };
+  },
+  firmarLectura: async (key: string) => `https://s3/get/${key}`,
+  leerObjeto: async (key: string) => s3.objetos.get(key) ?? null,
+  borrarObjeto: async (key: string) => void s3.objetos.delete(key),
+}));
+vi.mock("./postulaciones.repo", () => ({
+  COLECCION: "postulantes_subsidios_emergencia",
+  PostulacionError: class extends Error {
+    constructor(readonly status: number, message: string, readonly extra = {}) {
+      super(message);
+    }
+  },
+}));
+
+import { leerMeta } from "../domain/documento";
+import { calcularFaltantes } from "../domain/faltantes";
+import { chequeo, confirmarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, retirarDocumento } from "./documentos.repo";
+
+const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const COL = "postulantes_subsidios_emergencia";
+const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+const registro = (doc: string) => ({
+  solicitante: { numero_documento: doc, nombre_completo: `Persona ${doc}`, ocupacion: "hogar" },
+  hogar: { integrantes: [] },
+  postulacion: { modalidad: "1", obligacion: null, proyecto: null, fuentes: [], recursos: {} },
+  estado: "sin_validar",
+  fecha_bogota: "2026-12-20",
+  faltantes: [{ ruta: "viejo", etiqueta: "viejo" }],
+});
+const convocatoria = { nombre: "C1", expedicion: "2026-11-01", apertura: "2026-12-01", cierre: "2026-12-31", perfil_documentos: "vivienda_nueva_damnificados" };
+const meta = (persona = "111") => leerMeta({ tipo: "identidad", persona, nombre: "cedula.pdf", mime: "application/pdf", bytes: PDF.length });
+const staff = { uid: "u1", correo: "f@cali.gov.co" };
+const llave = (id: string, doc: string) => `postulaciones/${id}/documentos/${doc}.pdf`;
+
+beforeEach(() => {
+  store.clear();
+  s3.objetos.clear();
+  s3.firmarFalla = false;
+  store.set(`${COL}/${A}`, registro("111"));
+  store.set(`${COL}/${B}`, registro("222"));
+  store.set("configuracion/postulaciones", { convocatoria });
+});
+
+describe("without a convocatoria (baseline behaviour)", () => {
+  beforeEach(() => void store.set("configuracion/postulaciones", { habilitado: true }));
+  it("faltantes are exactly the data ones, and no document can be prepared", async () => {
+    expect(await recalcularFaltantes(A)).toEqual(calcularFaltantes(registro("111") as never));
+    await expect(prepararDocumento(A, meta(), null)).rejects.toMatchObject({ status: 422 });
+    expect((await chequeo(A)).requisitos).toEqual([]);
+  });
+});
+
+describe("with the 386 profile", () => {
+  it("a mandatory document counts only after its checked confirmation", async () => {
+    const ruta = "documentos.identidad.111";
+    expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain(ruta);
+    const { id_documento } = await prepararDocumento(A, meta(), null);
+    expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain(ruta); // prepared only: still missing
+    await expect(confirmarDocumento(A, id_documento, null)).rejects.toMatchObject({ status: 409 }); // no file yet
+    s3.objetos.set(llave(A, id_documento), PDF);
+    const r = await confirmarDocumento(A, id_documento, null);
+    expect(r.faltantes!.map((f) => f.ruta)).not.toContain(ruta);
+    // withdrawn: missing again
+    expect((await retirarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).toContain(ruta);
+  });
+  it("refuses a person or a requirement the postulación does not have", async () => {
+    await expect(prepararDocumento(A, meta("222"), null)).rejects.toMatchObject({ status: 422 });
+    await expect(prepararDocumento(A, { ...meta(), tipo: "inventado" }, null)).rejects.toMatchObject({ status: 422 });
+  });
+  it("a document id of postulación B cannot be confirmed on A", async () => {
+    const { id_documento } = await prepararDocumento(B, meta("222"), null);
+    s3.objetos.set(llave(B, id_documento), PDF);
+    await expect(confirmarDocumento(A, id_documento, null)).rejects.toMatchObject({ status: 404 });
+    expect(store.get(`${COL}/${B}/documentos/${id_documento}`)!.confirmado).toBe(false);
+  });
+  it("content that is not the declared type is removed and never counts", async () => {
+    const { id_documento } = await prepararDocumento(A, meta(), null);
+    s3.objetos.set(llave(A, id_documento), new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e, 0x20, 0x20]));
+    await expect(confirmarDocumento(A, id_documento, null)).rejects.toMatchObject({ status: 415 });
+    expect(s3.objetos.size).toBe(0);
+    expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain("documentos.identidad.111");
+    // The record stays, marked as rejected, so its key is still known: the presigned PUT of that key lives a few more
+    // minutes and could store a second file, which the delete of the postulación must be able to remove.
+    expect(await llavesDe(A)).toEqual([llave(A, id_documento)]);
+    s3.objetos.set(llave(A, id_documento), PDF);
+    await expect(confirmarDocumento(A, id_documento, null)).rejects.toMatchObject({ status: 404 });
+  });
+  it("a validated postulación takes no more documents", async () => {
+    store.set(`${COL}/${A}`, { ...registro("111"), estado: "valido" });
+    await expect(prepararDocumento(A, meta(), null)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("abandoned prepares hold a slot only while their upload link lives, so they never lock the postulación", async () => {
+    const t0 = Date.UTC(2026, 11, 20, 15);
+    for (let i = 0; i < 60; i++) await prepararDocumento(A, meta(), null, t0);
+    // A burst is still capped...
+    await expect(prepararDocumento(A, meta(), staff, t0 + 60_000)).rejects.toMatchObject({ status: 409 });
+    // ...but once those links expired (15 min) the slots are free again, for the citizen and for staff.
+    const { id_documento } = await prepararDocumento(A, meta(), staff, t0 + 16 * 60_000);
+    s3.objetos.set(llave(A, id_documento), PDF);
+    expect((await confirmarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).not.toContain("documentos.identidad.111");
+  });
+  it("60 confirmed documents are the cap, whatever their age", async () => {
+    const t0 = Date.UTC(2026, 11, 20, 15);
+    for (let i = 0; i < 60; i++) {
+      const { id_documento } = await prepararDocumento(A, meta(), staff, t0);
+      s3.objetos.set(llave(A, id_documento), PDF);
+      await confirmarDocumento(A, id_documento, staff);
+    }
+    await expect(prepararDocumento(A, meta(), staff, t0 + 24 * 3600_000)).rejects.toMatchObject({ status: 409 });
+  });
+  it("a prepare whose presign fails leaves no record", async () => {
+    s3.firmarFalla = true;
+    await expect(prepararDocumento(A, meta(), null)).rejects.toThrow();
+    expect(await llavesDe(A)).toEqual([]);
+  });
+});
