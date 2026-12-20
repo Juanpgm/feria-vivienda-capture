@@ -18,8 +18,8 @@ export class CiudadanoError extends Error {
 export async function requireCiudadano(): Promise<Ciudadano> {
   const documento = verificarCookie((await cookies()).get(COOKIE_CIUDADANO)?.value, claveCookieCiudadano());
   if (!documento) throw new CiudadanoError(401, "Sesión inválida o expirada");
-  if (!(await enlaceHabilitado())) throw new CiudadanoError(403, "El registro para ciudadanos no está disponible en este momento");
-  const c = await obtenerCiudadano(documento);
+  const [habilitado, c] = await Promise.all([enlaceHabilitado(), obtenerCiudadano(documento)]);
+  if (!habilitado) throw new CiudadanoError(403, "El registro para ciudadanos no está disponible en este momento");
   if (!c) throw new CiudadanoError(401, "Sesión inválida o expirada");
   return c;
 }

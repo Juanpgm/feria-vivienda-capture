@@ -288,10 +288,10 @@ export async function listarRegistros(f: Filtros, actor: { uid: string; rol: Rol
 /** Full read-only record. Null (404) when missing OR not visible to the actor, so existence is not leaked. */
 export async function obtenerRegistro(id: string, actor: { uid: string; rol: Rol }) {
   const ref = col().doc(id);
-  const snap = await ref.get();
+  // Read together; the history is dropped unread when the record is missing or not visible.
+  const [snap, hist] = await Promise.all([ref.get(), ref.collection("historial").orderBy("en", "asc").limit(100).get()]);
   const d = snap.data() as Doc | undefined;
   if (!d || (!tieneRol(actor.rol, "admin") && d.registrado_por_uid !== actor.uid)) return null;
-  const hist = await ref.collection("historial").orderBy("en", "asc").limit(100).get();
   return {
     id,
     radicado: d.radicado,

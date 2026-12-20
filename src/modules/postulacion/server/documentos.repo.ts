@@ -15,17 +15,17 @@ import { isoBogota } from "@/shared/tiempo";
 import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
 import { faltantesDocumentos, fueraDeTermino, listaDeChequeo, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
+import { leerConfig, refConfig } from "./config";
 import { COLECCION, PostulacionError, type Actor } from "./postulaciones.repo";
 
 const db = () => adminDb();
 const refPostulacion = (id: string) => db().collection(COLECCION).doc(id);
-const refConfig = () => db().collection("configuracion").doc("postulaciones");
 /** Who acts when there is no staff session: the citizen holding the upload permission of this postulación. */
 const quien = (actor: Actor | null) => actor?.correo ?? "ciudadano";
 
 // ---- convocatoria ----
 export async function convocatoriaActual(): Promise<Convocatoria | null> {
-  const r = convocatoriaSchema.safeParse((await refConfig().get()).data()?.convocatoria);
+  const r = convocatoriaSchema.safeParse((await leerConfig()).convocatoria);
   return r.success ? r.data : null;
 }
 export async function fijarConvocatoria(c: Convocatoria | null, actor: Actor) {

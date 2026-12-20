@@ -1,6 +1,5 @@
 "use client";
 
-import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
 /**
@@ -12,10 +11,14 @@ export function QrPostulacion({ id, radicado }: { id: string; radicado: string }
   const [png, setPng] = useState("");
   useEffect(() => {
     const u = `${window.location.origin}/postulacion/estado/${id}`;
-    Promise.all([
-      QRCode.toString(u, { type: "svg", errorCorrectionLevel: "M", margin: 1 }),
-      QRCode.toDataURL(u, { errorCorrectionLevel: "M", margin: 2, width: 600 }),
-    ])
+    // Loaded on demand: the form shows this only after the postulación is created.
+    import("qrcode")
+      .then(({ default: QRCode }) =>
+        Promise.all([
+          QRCode.toString(u, { type: "svg", errorCorrectionLevel: "M", margin: 1 }),
+          QRCode.toDataURL(u, { errorCorrectionLevel: "M", margin: 2, width: 600 }),
+        ]),
+      )
       .then(([s, p]) => {
         setSvg(s);
         setPng(p);

@@ -3,7 +3,7 @@ import { conErrores, respuesta } from "@/modules/auth/server/api";
 import { requireSesion, type Sesion } from "@/modules/auth/server/sesion";
 import { AdjuntoError } from "@/modules/documentos/server/adjuntos.repo";
 import { DocumentoError } from "../domain/documento";
-import { formularioHabilitado, frenoConsulta, PostulacionError, verificarAccesoPublico, verificarCargaPublica } from "./postulaciones.repo";
+import { frenoConsulta, PostulacionError, puertaAbierta, verificarCargaPublica } from "./postulaciones.repo";
 
 /** conErrores + the module's own errors (status and extra fields such as `campos`, `radicado`, `faltantes`). */
 export const conPostulacion = (fn: () => Promise<NextResponse>) =>
@@ -32,9 +32,10 @@ const MENSAJE_SIN_ACCESO = "Para postularse, escanee el código QR vigente en el
 export async function puertaPublica(req: Request): Promise<{ sesion: Sesion | null; rechazo: NextResponse | null }> {
   const sesion = await sesionOpcional();
   if (sesion) return { sesion, rechazo: null };
-  if (!(await formularioHabilitado())) return { sesion, rechazo: respuesta(403, { error: "El formulario de postulación no está disponible en este momento." }) };
   const token = req.headers.get("cookie")?.match(new RegExp(`(?:^|; )${COOKIE_ACCESO}=([^;]+)`))?.[1];
-  if (!(await verificarAccesoPublico(token ? decodeURIComponent(token) : null)).ok) return { sesion, rechazo: respuesta(403, { error: MENSAJE_SIN_ACCESO }) };
+  const puerta = await puertaAbierta(token ? decodeURIComponent(token) : null);
+  if (!puerta.habilitado) return { sesion, rechazo: respuesta(403, { error: "El formulario de postulación no está disponible en este momento." }) };
+  if (!puerta.acceso) return { sesion, rechazo: respuesta(403, { error: MENSAJE_SIN_ACCESO }) };
   return { sesion, rechazo: null };
 }
 

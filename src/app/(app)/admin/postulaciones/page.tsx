@@ -9,14 +9,15 @@ export const metadata = { title: "Formulario de postulación" };
 
 export default async function AdminPostulaciones() {
   await sesionOLogin("admin");
+  const [habilitado, convocatoria] = await Promise.all([formularioHabilitado(), convocatoriaActual()]); // one read: same document
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-bold text-primary-strong">Formulario de postulación al subsidio</h1>
       <Card title="Acceso público (código QR)">
-        <PanelFormulario inicial={await formularioHabilitado()} />
+        <PanelFormulario inicial={habilitado} />
       </Card>
       <Card title="Convocatoria y documentos exigidos">
-        <PanelConvocatoria inicial={await convocatoriaActual()} />
+        <PanelConvocatoria inicial={convocatoria} />
       </Card>
     </div>
   );

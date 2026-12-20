@@ -19,9 +19,13 @@ const MOTIVOS: Record<string, string> = {
  */
 export default async function PostulacionPublica({ searchParams }: { searchParams: Promise<{ acceso?: string }> }) {
   const { acceso } = await searchParams;
-  const funcionario = await requireSesion("usuario").then(() => true, () => false);
-  const disponible = await formularioHabilitado();
-  const permiso = funcionario || (await verificarAccesoPublico((await cookies()).get(COOKIE_ACCESO)?.value)).ok;
+  // Independent checks, together; the form switch and the QR series come from one read of the same document.
+  const [funcionario, disponible, qr] = await Promise.all([
+    requireSesion("usuario").then(() => true, () => false),
+    formularioHabilitado(),
+    verificarAccesoPublico((await cookies()).get(COOKIE_ACCESO)?.value),
+  ]);
+  const permiso = funcionario || qr.ok;
   return (
     <div className="flex flex-col gap-6 py-2">
       <header className="relative -mx-4 -mt-4 overflow-hidden bg-[#00365f] px-4 py-6 text-white md:-mx-6 md:-mt-6 md:rounded-b-2xl md:px-10">

@@ -8,6 +8,7 @@ import { FieldValue, type Timestamp, type Transaction } from "firebase-admin/fir
 import { obtenerUsuario } from "@/modules/auth/server/usuarios.repo";
 import { hashConsentimiento } from "@/modules/consentimiento/server/hash";
 import { derivar } from "@/modules/ciudadano/server/ciudadanos.repo";
+import { leerConfig, refConfig } from "./config";
 import { firmarAcceso, firmarCarga, vencimiento, verificarAcceso, verificarCarga, type Verificacion, type VigenciaDias } from "./accesoQr";
 import type { AdjuntoValidado } from "@/modules/documentos/server/adjuntos.repo";
 import { formatearRadicado } from "@/modules/registro/domain/radicado";
@@ -33,7 +34,6 @@ const refContador = () => db().collection("contadores").doc("radicado_postulacio
 export const BASE_PRUEBAS = 20_000;
 const refContadorPruebas = () => db().collection("contadores").doc("radicado_postulaciones_pruebas");
 const esCuentaDePrueba = async (actor: Actor | null) => !!actor && (await db().collection("usuarios").doc(actor.uid).get()).data()?.prueba === true;
-const refConfig = () => db().collection("configuracion").doc("postulaciones");
 
 export class PostulacionError extends Error {
   constructor(
@@ -59,11 +59,12 @@ async function nombreDe(actor: Actor) {
   return perfil?.nombre?.trim() || actor.correo.split("@")[0];
 }
 
+// e2e on the dev server only (never in a production build): opens the public page without touching the real switch.
+const e2eAbierta = () => process.env.NODE_ENV !== "production" && process.env.E2E_POSTULACION_ABIERTA === "1";
+
 // ---- public form switch ----
 export async function formularioHabilitado(): Promise<boolean> {
-  // e2e on the dev server only (never in a production build): opens the public page without touching the real switch.
-  if (process.env.NODE_ENV !== "production" && process.env.E2E_POSTULACION_ABIERTA === "1") return true;
-  return (await refConfig().get()).data()?.habilitado === true;
+  return e2eAbierta() || (await leerConfig()).habilitado === true;
 }
 export async function fijarFormulario(habilitado: boolean, actor: Actor) {
   await refConfig().set({ habilitado, actualizado_en: FieldValue.serverTimestamp(), actualizado_por_uid: actor.uid, actualizado_por_correo: actor.correo }, { merge: true });
@@ -72,7 +73,7 @@ export async function fijarFormulario(habilitado: boolean, actor: Actor) {
 
 // ---- access codes of the public QR (see accesoQr.ts) ----
 const secretoQr = () => derivar("acceso-qr-postulacion-v1");
-const versionQr = async () => Number((await refConfig().get()).data()?.qr_version ?? 1);
+const versionQr = async () => Number((await leerConfig()).qr_version ?? 1);
 
 /** A new access code for the poster, valid `dias` days. */
 export async function emitirAccesoQr(dias: VigenciaDias) {
@@ -95,9 +96,15 @@ export async function validarCodigoQr(token: string | undefined | null): Promise
 }
 
 export async function verificarAccesoPublico(token: string | undefined | null): Promise<Verificacion> {
-  // e2e on the dev server only (never in a production build).
-  if (process.env.NODE_ENV !== "production" && process.env.E2E_POSTULACION_ABIERTA === "1") return { ok: true, exp: Math.floor(Date.now() / 1000) + 3600 };
+  if (e2eAbierta()) return { ok: true, exp: Math.floor(Date.now() / 1000) + 3600 };
   return verificarAcceso(secretoQr(), token, await versionQr());
+}
+
+/** Both checks of a public request (form enabled, valid QR access) with one read of the configuration. */
+export async function puertaAbierta(token: string | undefined | null): Promise<{ habilitado: boolean; acceso: boolean }> {
+  if (e2eAbierta()) return { habilitado: true, acceso: true };
+  const c = await refConfig().get().then((s) => s.data() ?? {});
+  return { habilitado: c.habilitado === true, acceso: verificarAcceso(secretoQr(), token, Number(c.qr_version ?? 1)).ok };
 }
 
 // ---- upload permission of the citizen who just created a postulación (see accesoQr.ts) ----

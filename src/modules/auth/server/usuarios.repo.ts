@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/shared/firebase/admin";
 import type { Perfil } from "../domain/perfil";
@@ -28,10 +29,11 @@ export const estadoDe = (u: Pick<Usuario, "esta_aprobado" | "estado">): EstadoUs
 
 const col = () => adminDb().collection("usuarios");
 
-export async function obtenerUsuario(uid: string): Promise<Usuario | null> {
+/** Shared within one page render (layout and page ask for the same profile); read again on every request. */
+export const obtenerUsuario = cache(async (uid: string): Promise<Usuario | null> => {
   const s = await col().doc(uid).get();
   return s.exists ? (s.data() as Usuario) : null;
-}
+});
 
 /** Admins see only the accounts they manage (usuario, inspector); superadmins see everyone. */
 export async function listarUsuarios(actor: Rol) {

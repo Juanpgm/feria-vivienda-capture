@@ -6,6 +6,8 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage } from "pd
 import { operacionesFormato, type EntradaFormato } from "../domain/formatoPdf";
 
 const PLANTILLA = path.join(process.cwd(), "src/modules/postulacion/plantilla/formato-postulacion-v10.pdf");
+/** Template bytes, read from disk once per instance (each PDF still loads its own copy). */
+let plantilla: Promise<Buffer> | undefined;
 const TINTA = rgb(0.05, 0.1, 0.35);
 const TAM_MINIMO = 4;
 const INTERLINEA = 1.1;
@@ -65,7 +67,7 @@ async function imagen(doc: PDFDocument, f: Firma): Promise<PDFImage | null> {
 }
 
 export async function pdfPostulacion(p: EntradaFormato, firmas: { solicitante: Firma; funcionario: Firma }): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(await readFile(PLANTILLA));
+  const doc = await PDFDocument.load(await (plantilla ??= readFile(PLANTILLA)));
   doc.setTitle(`Postulación ${p.radicado}`);
   const normal = await doc.embedFont(StandardFonts.Helvetica);
   const negrita = await doc.embedFont(StandardFonts.HelveticaBold);
