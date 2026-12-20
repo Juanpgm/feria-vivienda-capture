@@ -1,0 +1,174 @@
+// Documents of a postulación (Resolución 386) against the REAL backend and the REAL S3 bucket (authorized 2026-12-20).
+// Everything it creates is test data: the postulación is made with the test account (series PSE-02xxxx, `prueba: true`,
+// document 99900001xx, name "PRUEBA E2E") and the convocatoria is named "PRUEBA E2E" and withdrawn at the end.
+// Deleting the postulación from the app also deletes its files in S3.
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
+import { ESTADO_AUTH, hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
+import { dibujarFirma } from "./ayudas-envio";
+import { autorizar, fotos, llenarIntegrante, llenarTitular } from "./ayudas-postulacion";
+
+const ex = { exact: true } as const;
+const SUFIJO = String(Date.now() % 100).padStart(2, "0");
+const DOC = `99900001${SUFIJO}`;
+const MIEMBRO = `11000001${SUFIJO}`;
+const CONVOCATORIA = "PRUEBA E2E documentos";
+const dia = (desplazo: number) => new Date(Date.now() - 5 * 3_600_000 + desplazo * 86_400_000).toISOString().slice(0, 10);
+let detalle = "";
+let id = "";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(() => {
+  if (!hayEstadoAuth()) throw new Error(MENSAJE_SIN_SESION);
+});
+// Whatever happens, no convocatoria is left behind: production must keep asking for no documents.
+test.afterAll(async ({ browser }) => {
+  const contexto = await browser.newContext({ storageState: ESTADO_AUTH, baseURL: test.info().project.use.baseURL });
+  const r = await contexto.request.put("/api/postulaciones/convocatoria", { data: { convocatoria: null } });
+  await contexto.close();
+  expect(r.status(), "the test convocatoria must be withdrawn").toBe(200);
+});
+
+async function pdf(texto: string) {
+  const d = await PDFDocument.create();
+  d.addPage([400, 200]).drawText(`PRUEBA E2E - ${texto}`, { x: 20, y: 100, size: 14 });
+  return { name: `prueba-e2e-${texto}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(await d.save()) };
+}
+const fila = (page: Page, etiqueta: string | RegExp) => page.locator("li").filter({ has: page.locator('input[type="file"]') }).filter({ hasText: etiqueta });
+const adjuntar = async (f: Locator, nombre: string) => f.locator('input[type="file"]').setInputFiles(await pdf(nombre));
+const estado = (f: Locator, texto: string) => expect(f.getByText(texto, ex)).toBeVisible({ timeout: 40_000 });
+
+test("an admin sets the convocatoria that asks for documents", async ({ page }) => {
+  await page.goto("/admin/postulaciones");
+  const nombre = page.getByLabel("Nombre de la convocatoria", ex);
+  // Never overwrite a real convocatoria.
+  expect(["", CONVOCATORIA], "a convocatoria that is not of this test is active: stop").toContain(await nombre.inputValue());
+  await page.waitForLoadState("networkidle");
+  await nombre.fill(CONVOCATORIA);
+  await page.getByLabel("Fecha de expedición (opcional)", ex).fill(dia(-30));
+  await page.getByLabel("Fecha de apertura", ex).fill(dia(-20));
+  await page.getByLabel("Fecha de cierre", ex).fill(dia(10));
+  await page.getByLabel("Lista de documentos exigidos").selectOption("vivienda_nueva_damnificados");
+  await page.getByRole("button", { name: "Guardar convocatoria" }).click();
+  await expect(page.getByText("Convocatoria guardada.", ex)).toBeVisible({ timeout: 20_000 });
+});
+
+test("the checklist adapts to the household: minimum documents plus the supports of what each person declares", async ({ page }) => {
+  await page.goto("/postulaciones/nueva");
+  const modal = page.getByRole("dialog", { name: "Nueva postulación" });
+  await modal.getByLabel("Número de documento", ex).fill(DOC);
+  await modal.getByRole("button", { name: "Continuar" }).click();
+  await autorizar(page);
+  await llenarTitular(page, { nombres: "PRUEBA E2E", apellidos: "Documentos", condiciones: ["Persona vinculada al sector de la salud"] });
+  await fotos(page);
+  await page.getByRole("button", { name: "Siguiente", ...ex }).click();
+  await page.getByRole("button", { name: "+ Agregar integrante" }).click();
+  await llenarIntegrante(page, 0, { documento: MIEMBRO, condiciones: ["Persona con discapacidad"] });
+  await page.getByRole("button", { name: "Siguiente", ...ex }).click();
+  await page.getByRole("radio", { name: "Adquisición de vivienda nueva" }).check();
+  await page.getByRole("checkbox", { name: /Declaro bajo la gravedad de juramento/ }).check();
+  await dibujarFirma(page);
+  await page.getByRole("button", { name: "Usar esta firma", ...ex }).click();
+  await page.getByRole("button", { name: "Enviar postulación" }).click();
+  // Test account: test series, never a real consecutive.
+  await expect(page.getByTestId("radicado")).toHaveText(/^PSE-02\d{4}$/, { timeout: 30_000 });
+  // The checklist is offered right after applying.
+  await expect(page.getByText("Faltan 10 documento(s) obligatorios.", ex)).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("link", { name: "Ver la postulación" }).click();
+  await page.waitForURL(/\/postulaciones\/[0-9a-f-]{36}$/);
+  detalle = new URL(page.url()).pathname;
+  id = detalle.split("/").pop()!;
+  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  const esperados: (string | RegExp)[] = [
+    "Cédula de ciudadanía del titular", /Tarjeta de identidad de /, /Declaración juramentada de ingresos de titular/,
+    "Propiedad o posesión del inmueble afectado por el sismo", "Afectación de la vivienda por el sismo del 10 de agosto de 2026", "Recursos para la adquisición de la vivienda",
+    "Certificado de vecindad con el tiempo de residencia en Cali", "Autorización de tratamiento de datos personales firmada por el jefe de hogar",
+    "Certificado de servidor de la salud de titular", /Certificado de discapacidad de /,
+  ];
+  for (const e of esperados) await expect(fila(page, e)).toHaveCount(1);
+  await expect(page.locator("li").filter({ has: page.locator('input[type="file"]') })).toHaveCount(esperados.length);
+  // Nothing nobody declared: no spouse, no Sisbén, no other condition.
+  for (const ausente of [/matrimonio/i, /Sisbén IV/, /Certificado de víctima/]) await expect(fila(page, ausente)).toHaveCount(0);
+  // The missing documents block the validation.
+  await expect(page.getByRole("link", { name: "Completar: Documento: Cédula de ciudadanía del titular" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Validar registro" })).toBeDisabled();
+});
+
+test("a file goes to S3 from the browser and the requirement becomes attached; staff can open it", async ({ page }) => {
+  await page.goto(detalle);
+  const cedula = fila(page, "Cédula de ciudadanía del titular");
+  await adjuntar(cedula, "cedula-titular");
+  await estado(cedula, "Adjunto");
+  await expect(cedula.getByText("prueba-e2e-cedula-titular.pdf", ex)).toBeVisible();
+
+  const { documentos } = await (await page.request.get(`/api/postulaciones/${id}/requisitos`)).json();
+  expect(documentos).toHaveLength(1);
+  expect(documentos[0]).toMatchObject({ tipo: "cedula_titular", fuera_de_termino: false });
+  const { url } = await (await page.request.get(`/api/postulaciones/${id}/documentos/${documentos[0].id_documento}`)).json();
+  const archivo = await page.request.get(url);
+  expect(archivo.status()).toBe(200);
+  expect((await archivo.body()).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
+test("a file whose content is not what it says is refused and does not count", async ({ page }) => {
+  await page.goto(detalle);
+  const dano = fila(page, "Afectación de la vivienda por el sismo");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  await dano.locator('input[type="file"]').setInputFiles({ name: "prueba-e2e-falso.pdf", mimeType: "application/pdf", buffer: png });
+  await expect(dano.getByRole("alert")).toBeVisible({ timeout: 40_000 });
+  await expect(dano.getByText("Pendiente", ex)).toBeVisible();
+});
+
+test("a document with a deadline needs its issue date: expired, then valid", async ({ page }) => {
+  await page.goto(detalle);
+  const vecindad = fila(page, "Certificado de vecindad con el tiempo de residencia en Cali");
+  await adjuntar(vecindad, "vecindad-sin-fecha");
+  await expect(vecindad.getByRole("alert")).toHaveText("Escriba primero la fecha de expedición del documento.");
+  await vecindad.getByLabel("Fecha de expedición").fill(dia(-200));
+  await adjuntar(vecindad, "vecindad-vencido");
+  await estado(vecindad, "Fecha vencida");
+  await vecindad.getByLabel("Fecha de expedición").fill(dia(-15));
+  await adjuntar(vecindad, "vecindad-vigente");
+  await estado(vecindad, "Adjunto");
+});
+
+test("an alternative document meets the requirement; withdrawing a document reopens it", async ({ page }) => {
+  await page.goto(detalle);
+  const propiedad = fila(page, "Propiedad o posesión del inmueble afectado por el sismo");
+  await propiedad.getByLabel("Documento que adjunta").selectOption("prueba_posesion");
+  await adjuntar(propiedad, "posesion");
+  await estado(propiedad, "Adjunto");
+  await expect(propiedad.locator("span", { hasText: "Prueba de posesión material (Ley 1561 de 2012, artículo 11)" })).toBeVisible();
+
+  await propiedad.getByRole("button", { name: "Retirar" }).click();
+  await estado(propiedad, "Pendiente");
+});
+
+test("with every document attached nothing about documents blocks the validation", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto(detalle);
+  const pendientes = page.locator("li").filter({ has: page.locator('input[type="file"]') }).filter({ has: page.getByText("Pendiente", ex) });
+  await expect(pendientes.first()).toBeVisible({ timeout: 20_000 });
+  for (let quedan = await pendientes.count(); quedan > 0; quedan--) {
+    const f = pendientes.first();
+    const fecha = f.getByLabel("Fecha de expedición");
+    if (await fecha.count()) await fecha.fill(dia(-10));
+    await adjuntar(f, `documento-${quedan}`);
+    await expect(pendientes).toHaveCount(quedan - 1, { timeout: 40_000 });
+  }
+  await expect(page.getByText("Todos los documentos obligatorios están adjuntos.", ex)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
+});
+
+test("without a session nobody reads the checklist, uploads or opens a file of this postulación", async ({ playwright, baseURL }) => {
+  const anonimo = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+  const cabecera = { "x-carga-postulacion": "no-es-un-permiso" };
+  expect([401, 403]).toContain((await anonimo.get(`/api/postulaciones/${id}/requisitos`)).status());
+  expect([401, 403]).toContain((await anonimo.get(`/api/postulaciones/${id}/requisitos`, { headers: cabecera })).status());
+  expect([401, 403]).toContain((await anonimo.post(`/api/postulaciones/${id}/documentos`, { headers: cabecera, data: { tipo: "cedula_titular", nombre: "x.pdf", mime: "application/pdf", bytes: 10 } })).status());
+  expect([401, 403]).toContain((await anonimo.get(`/api/postulaciones/${id}/documentos/00000000-0000-4000-8000-000000000000`)).status());
+  await anonimo.dispose();
+});
