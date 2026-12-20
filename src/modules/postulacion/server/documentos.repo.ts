@@ -14,7 +14,7 @@ import { borrarObjeto, firmarLectura, firmarSubida, leerObjeto, SUBIDA_SEGUNDOS 
 import { isoBogota } from "@/shared/tiempo";
 import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
-import { faltantesDocumentos, fueraDeTermino, listaDeChequeo, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
+import { CONVOCATORIA_POR_DEFECTO, faltantesDocumentos, fueraDeTermino, listaDeChequeo, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
 import { leerConfig, refConfig } from "./config";
 import { COLECCION, PostulacionError, type Actor } from "./postulaciones.repo";
 
@@ -24,9 +24,14 @@ const refPostulacion = (id: string) => db().collection(COLECCION).doc(id);
 const quien = (actor: Actor | null) => actor?.correo ?? "ciudadano";
 
 // ---- convocatoria ----
-export async function convocatoriaActual(): Promise<Convocatoria | null> {
+/** The convocatoria an admin set, or null. */
+export async function convocatoriaGuardada(): Promise<Convocatoria | null> {
   const r = convocatoriaSchema.safeParse((await leerConfig()).convocatoria);
   return r.success ? r.data : null;
+}
+/** The one that applies: the stored one, or the default (documents offered, nothing demanded) when there is none. */
+export async function convocatoriaActual(): Promise<Convocatoria> {
+  return (await convocatoriaGuardada()) ?? CONVOCATORIA_POR_DEFECTO;
 }
 export async function fijarConvocatoria(c: Convocatoria | null, actor: Actor) {
   await refConfig().set({ convocatoria: c, convocatoria_actualizada_en: FieldValue.serverTimestamp(), convocatoria_actualizada_por: actor.correo }, { merge: true });
@@ -61,10 +66,10 @@ export async function chequeo(id: string) {
   const docs = vigentes(todos);
   const documentos: DocumentoVista[] = docs.map((x) => ({
     id_documento: x.id, tipo: x.tipo, nombre: x.nombre, mime: x.mime, bytes: x.bytes, sha256: String(x.sha256), expedido_en: x.expedido_en,
-    recibido_en: String(x.recibido_en), actor: x.actor, origen: x.origen, fuera_de_termino: !!c && fueraDeTermino(String(x.recibido_en), c.cierre),
+    recibido_en: String(x.recibido_en), actor: x.actor, origen: x.origen, fuera_de_termino: !c.sin_fechas && fueraDeTermino(String(x.recibido_en), c.cierre),
   }));
   return {
-    convocatoria: c ? { nombre: c.nombre, apertura: c.apertura, cierre: c.cierre, exigir_documentos: c.exigir_documentos === true } : null,
+    convocatoria: c.sin_fechas ? null : { nombre: c.nombre, apertura: c.apertura, cierre: c.cierre, exigir_documentos: c.exigir_documentos === true },
     requisitos: listaDeChequeo(d as never, documentos, c, String(d.fecha_bogota)),
     documentos,
     editable: d.estado !== "valido",
@@ -82,7 +87,7 @@ export async function recalcularFaltantes(id: string) {
   const d = snap.data();
   if (!d || d.estado === "valido") return;
   // Documents count as missing only while the convocatoria demands them; otherwise they are received and shown, nothing more.
-  const lista = c?.exigir_documentos ? listaDeChequeo(d as never, vigentes(todos), c, String(d.fecha_bogota)) : [];
+  const lista = c.exigir_documentos ? listaDeChequeo(d as never, vigentes(todos), c, String(d.fecha_bogota)) : [];
   const faltantes = calcularFaltantes(d as never, faltantesDocumentos(lista));
   await ref.update({ faltantes, completa: faltantes.length === 0 });
   return faltantes;

@@ -20,11 +20,27 @@ export type Convocatoria = {
   perfil_documentos: string | null;
   /** When true, a missing mandatory document blocks the validation. Off by default: documents are received but not demanded. */
   exigir_documentos?: boolean;
+  /** No real dates: nothing is measured against an opening or a closing. Only the default convocatoria sets it. */
+  sin_fechas?: boolean;
 };
 
 /** The 386 applies to convocatorias issued after this date (opening date when the issue date is unknown). */
 export const VIGENCIA_386 = "2026-10-28";
 export const usa386 = (c: Convocatoria) => (c.expedicion ?? c.apertura) > VIGENCIA_386;
+
+/**
+ * What applies while no convocatoria is stored: the documents of the profile are offered and received, with no
+ * deadlines and none demanded, so a postulación is never held back by them. Setting a convocatoria replaces it.
+ */
+export const CONVOCATORIA_POR_DEFECTO: Convocatoria = {
+  nombre: "",
+  expedicion: null,
+  apertura: "2026-10-29",
+  cierre: "9999-12-31",
+  perfil_documentos: "vivienda_nueva_damnificados",
+  exigir_documentos: false,
+  sin_fechas: true,
+};
 
 type Referencia = "apertura" | "postulacion";
 /** One document type that meets a requirement. With `max_dias`, it must not be issued more than that before its reference date. */
@@ -193,7 +209,7 @@ export function estadoRequisito(q: Requisito, documentos: readonly DocumentoVige
   for (const o of q.opciones)
     for (const d of documentos) {
       if (d.tipo !== o.tipo) continue;
-      if (o.max_dias === undefined) hallados.add("adjunto");
+      if (o.max_dias === undefined || c.sin_fechas) hallados.add("adjunto");
       else if (!d.expedido_en) hallados.add("sin_fecha");
       else hallados.add(diasEntre(d.expedido_en, o.referencia === "apertura" ? c.apertura : postulacion) > o.max_dias ? "vencido" : "adjunto");
     }

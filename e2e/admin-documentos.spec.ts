@@ -76,6 +76,10 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await expect(page.getByTestId("radicado")).toHaveText(/^PSE-02\d{4}$/, { timeout: 30_000 });
   // The checklist is offered right after applying.
   await expect(page.getByText("Faltan 10 documento(s) obligatorios.", ex)).toBeVisible({ timeout: 20_000 });
+  // The stepper shows the documents as its last step.
+  const pasos = page.getByRole("navigation", { name: "Pasos de la postulación" });
+  await expect(pasos.getByText("Documentos", ex)).toBeVisible();
+  await expect(pasos.locator("[aria-current=step]")).toHaveText(/Documentos/);
 
   await page.getByRole("link", { name: "Ver la postulación" }).click();
   await page.waitForURL(/\/postulaciones\/[0-9a-f-]{36}$/);
@@ -179,6 +183,25 @@ test("with the demand turned off, a missing document is shown but no longer bloc
   await expect(page.getByText("Por ahora no impiden validar la postulación.", { exact: false })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
+});
+
+test("with no convocatoria at all the documents are still offered, optional and without dates", async ({ page }) => {
+  await page.goto("/admin/postulaciones");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Retirar convocatoria" }).click();
+  await expect(page.getByText("Convocatoria retirada: no se exigen documentos.", ex)).toBeVisible({ timeout: 20_000 });
+
+  await page.goto(detalle);
+  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  const propiedad = fila(page, "Propiedad o posesión del inmueble afectado por el sismo");
+  await expect(propiedad).toHaveCount(1);
+  // No opening or closing to measure against: no issue date asked, even for a document with a deadline.
+  await expect(propiedad.getByLabel("Fecha de expedición")).toHaveCount(0);
+  await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toBeVisible();
+  await adjuntar(propiedad, "folio-sin-convocatoria");
+  await estado(propiedad, "Adjunto");
+  await page.reload();
   await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
 });
 

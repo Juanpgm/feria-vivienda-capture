@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { dibujarFirma } from "./ayudas-envio";
 import { entradaFoto } from "./ayudas";
 import { imagenGrande, imagenPequena } from "./imagenes";
-import { combo, responder, varias } from "./ayudas-postulacion";
+import { autorizar, combo, fotos, llenarTitular, responder, varias } from "./ayudas-postulacion";
 
 const exacto = { exact: true } as const;
 const DOC = "1144555666";
@@ -29,8 +29,13 @@ async function servidor(page: Page, { existe = false } = {}) {
   });
   await page.route("**/api/postulaciones", async (r) => {
     envios.push(r.request().postDataJSON());
-    await r.fulfill({ status: 201, json: { id: "00000000-0000-4000-8000-000000000001", radicado: "PSE-000008" } });
+    await r.fulfill({ status: 201, json: { id: "00000000-0000-4000-8000-000000000001", radicado: "PSE-000008", carga: { token: "permiso-de-prueba" } } });
   });
+  // No convocatoria stored: the checklist still comes, with nothing demanded and no deadlines.
+  await page.route("**/api/postulaciones/*/requisitos", (r) =>
+    r.fulfill({ json: { convocatoria: null, editable: true, documentos: [], requisitos: [
+      { codigo: "cedula_titular", etiqueta: "Cédula de ciudadanía del titular", persona: "titular", numeral: 1, obligatorio: true, motivo: "", estado: "pendiente", opciones: [{ tipo: "cedula_titular", etiqueta: "Cédula de ciudadanía" }] },
+    ] } }));
   return envios;
 }
 
@@ -294,6 +299,31 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   await expect(page.getByRole("link", { name: "Guardar código QR" })).toHaveAttribute("download", "postulacion-PSE-000008.png");
   await expect(page.getByText("/postulacion/estado/")).toHaveCount(0);
   expect(cuerpo.valores.documentos).toBeUndefined();
+  // This receipt came from the retry: the server does not hand the upload permission out twice, so no documents step.
+  await expect(page.getByRole("navigation", { name: "Pasos de la postulación" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /documentos de la postulación/ })).toHaveCount(0);
+});
+
+test("the citizen receipt closes the stepper with the documents step, optional and without dates", async ({ page }) => {
+  await servidor(page);
+  await abrir(page);
+  await autorizar(page);
+  await llenarTitular(page, { nombres: "Ana", apellidos: "Prueba" });
+  await fotos(page);
+  await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
+  await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
+  await page.getByRole("radio", { name: "Adquisición de vivienda nueva" }).check();
+  await page.getByRole("checkbox", { name: /Declaro bajo la gravedad de juramento/ }).check();
+  await dibujarFirma(page);
+  await page.getByRole("button", { name: "Usar esta firma", ...exacto }).click();
+  await page.getByRole("button", { name: "Enviar postulación" }).click();
+  await expect(page.getByTestId("radicado")).toHaveText("PSE-000008");
+  const pasos = page.getByRole("navigation", { name: "Pasos de la postulación" });
+  await expect(pasos.locator("[aria-current=step]")).toHaveText(/Documentos/);
+  await expect(page.getByRole("heading", { name: "Paso 4: documentos de la postulación (opcional)" })).toBeVisible();
+  await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toBeVisible();
+  await expect(page.getByText("Cédula de ciudadanía del titular", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Fecha de expedición")).toHaveCount(0);
 });
 
 for (const [nombre, vp] of [["laptop baja", { width: 1280, height: 640 }], ["celular pequeño", { width: 360, height: 600 }]] as const) {

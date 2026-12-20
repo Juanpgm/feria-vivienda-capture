@@ -44,6 +44,8 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
   const cargar = useCallback(() => pedir("requisitos").then(setDatos, (e: Error) => setError(e.message)), [pedir]);
   useEffect(() => void cargar(), [cargar]);
 
+  // Without a convocatoria there is no opening or closing: no deadlines, so no issue date to ask for.
+  const conPlazos = !!datos?.convocatoria;
   const opcionDe = (q: ItemChequeo) => q.opciones.find((o) => o.tipo === elegidas[q.codigo]) ?? q.opciones[0];
 
   async function subir(q: ItemChequeo, archivo: File) {
@@ -52,7 +54,7 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
     const avisar = (m: string) => setAvisos((a) => ({ ...a, [k]: m }));
     if (!(archivo.type in EXTENSIONES)) return avisar("Solo se aceptan archivos PDF, JPG o PNG.");
     if (archivo.size > MAX_BYTES) return avisar("El archivo supera el máximo de 10 MB.");
-    if (opcion.max_dias !== undefined && !fechas[k]) return avisar("Escriba primero la fecha de expedición del documento.");
+    if (conPlazos && opcion.max_dias !== undefined && !fechas[k]) return avisar("Escriba primero la fecha de expedición del documento.");
     setOcupado(k);
     avisar("");
     try {
@@ -104,6 +106,7 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       <p className="text-sm text-muted">
         {datos.convocatoria && <>Convocatoria {datos.convocatoria.nombre}, cierra el {datos.convocatoria.cierre}. </>}
         Archivos PDF, JPG o PNG de máximo 10 MB.
+        {!datos.convocatoria?.exigir_documentos && <> Adjuntarlos es opcional: lo que falte se puede entregar en el punto de atención.</>}
       </p>
       <p role="status" className={`font-semibold ${pendientes ? "text-warning-text" : "text-success"}`}>
         {pendientes ? `Faltan ${pendientes} documento(s) obligatorios.` : "Todos los documentos obligatorios están adjuntos."}
@@ -152,7 +155,7 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
                             </select>
                           </label>
                         )}
-                        {opcion.max_dias !== undefined && (
+                        {conPlazos && opcion.max_dias !== undefined && (
                           <label className="flex flex-col gap-1 text-sm font-semibold">
                             Fecha de expedición
                             <input type="date" max={hoy} value={fechas[k] ?? ""} onChange={(e) => setFechas((f) => ({ ...f, [k]: e.target.value }))} className={`${controlClass} sm:w-48`} />

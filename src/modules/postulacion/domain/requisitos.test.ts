@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calcularFaltantes } from "./faltantes";
-import { estadoRequisito, faltantesDocumentos, fueraDeTermino, listaDeChequeo, requisitosPara, usa386, type Convocatoria, type DocumentoVigente } from "./requisitos";
+import { CONVOCATORIA_POR_DEFECTO, estadoRequisito, faltantesDocumentos, fueraDeTermino, listaDeChequeo, requisitosPara, usa386, type Convocatoria, type DocumentoVigente } from "./requisitos";
 
 const convocatoria: Convocatoria = { nombre: "Damnificados 2026", expedicion: "2026-11-02", apertura: "2026-11-10", cierre: "2026-12-10", perfil_documentos: "vivienda_nueva_damnificados" };
 const HOY = "2026-11-20";
@@ -151,6 +151,23 @@ describe("estadoRequisito", () => {
     const r = registro({ integrantes: [conyuge] });
     const l = listaDeChequeo(r, [doc("carta_asignacion_sfv")], convocatoria, HOY, HOY);
     expect(l.filter((q) => q.estado === "adjunto").map((q) => q.codigo)).toEqual(["vinculo_conyugal", "recursos_vivienda"]);
+  });
+});
+
+describe("the default convocatoria (nothing stored)", () => {
+  const propiedad = req("propiedad_inmueble_afectado");
+  it("asks the same documents as a convocatoria of the profile, and demands none", () => {
+    expect(requisitosPara(registro(), CONVOCATORIA_POR_DEFECTO, HOY).map((q) => q.codigo)).toEqual(lista(registro()).map((q) => q.codigo));
+    expect(CONVOCATORIA_POR_DEFECTO.exigir_documentos).toBeFalsy();
+    expect(requisitosPara(registro({ modalidad: "4" }), CONVOCATORIA_POR_DEFECTO, HOY)).toEqual([]);
+  });
+  it("has no dates to measure against: a document with a deadline is attached with or without issue date", () => {
+    expect(estadoRequisito(propiedad, [doc("folio_matricula")], CONVOCATORIA_POR_DEFECTO, HOY)).toBe("adjunto");
+    expect(estadoRequisito(propiedad, [doc("folio_matricula", "2020-01-01")], CONVOCATORIA_POR_DEFECTO, HOY)).toBe("adjunto");
+    expect(estadoRequisito(propiedad, [], CONVOCATORIA_POR_DEFECTO, HOY)).toBe("pendiente");
+  });
+  it("never marks a document out of term", () => {
+    expect(fueraDeTermino("2099-01-01T10:00:00-05:00", CONVOCATORIA_POR_DEFECTO.cierre)).toBe(false);
   });
 });
 

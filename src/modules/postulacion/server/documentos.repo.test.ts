@@ -90,12 +90,28 @@ describe("documents received but not demanded (the default of a convocatoria)", 
   });
 });
 
-describe("without a convocatoria (baseline behaviour)", () => {
+describe("without a convocatoria (the default of the app)", () => {
   beforeEach(() => void store.set("configuracion/postulaciones", { habilitado: true }));
-  it("faltantes are exactly the data ones, and no document can be prepared", async () => {
+  it("documents are offered and received with no dates or deadlines, and never enter the faltantes", async () => {
     expect(await recalcularFaltantes(A)).toEqual(calcularFaltantes(registro("111") as never));
-    await expect(prepararDocumento(A, meta(), null)).rejects.toMatchObject({ status: 422 });
-    expect((await chequeo(A)).requisitos).toEqual([]);
+    const c = await chequeo(A);
+    expect(c.convocatoria).toBeNull();
+    expect(c.requisitos.map((q) => q.codigo)).toContain("cedula_titular");
+    // A document with a deadline needs no date here: there is no opening or closing to measure it against.
+    const { id_documento } = await prepararDocumento(A, meta("certificado_vecindad"), null);
+    s3.objetos.set(llave(A, id_documento), PDF);
+    await confirmarDocumento(A, id_documento, null);
+    const despues = await chequeo(A);
+    expect(despues.requisitos.find((q) => q.codigo === "certificado_vecindad")).toMatchObject({ estado: "adjunto" });
+    expect(despues.documentos[0]).toMatchObject({ tipo: "certificado_vecindad", fuera_de_termino: false });
+    expect((await recalcularFaltantes(A))!.some((f) => f.ruta.startsWith("documentos."))).toBe(false);
+  });
+  it("only for the modality the profile covers, and only the types it asks", async () => {
+    await expect(prepararDocumento(A, meta("cedula_miembro_222"), null)).rejects.toMatchObject({ status: 422 });
+  });
+  it("a stored convocatoria that no longer parses falls back to the default instead of hiding the documents", async () => {
+    store.set("configuracion/postulaciones", { convocatoria: { nombre: "x", perfil_documentos: "ya_no_existe" } });
+    expect((await chequeo(A)).requisitos.length).toBeGreaterThan(0);
   });
 });
 

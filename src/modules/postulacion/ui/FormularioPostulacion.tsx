@@ -20,6 +20,7 @@ import { ESTADOS_POSTULACION } from "../domain/catalogos";
 import { SIGUIENTES_PASOS, SIGUIENTES_PASOS_TITULO } from "../domain/texto";
 import type { Seccion } from "../domain/schema";
 import { valoresIniciales } from "../domain/formulario";
+import { CONVOCATORIA_POR_DEFECTO, PERFILES } from "../domain/requisitos";
 import { enfocarCampo, pasoDeCampo, PorCompletar } from "./PorCompletar";
 import { BarraAvance } from "./Progreso";
 import { PasoHogar } from "./PasoHogar";
@@ -40,7 +41,7 @@ const claveBorrador = (uid: string, documento: string) => `postulacion:${uid}:${
 
 /** `campo`: field to open the edit on ("Completar" from the record): its step is shown and it gets the focus. */
 export type Edicion = { id: string; radicado: string; valores: Valores; campo?: string };
-type Resultado = { id: string; radicado: string; nombre: string; en: string; carga?: string };
+type Resultado = { id: string; radicado: string; nombre: string; en: string; carga?: string; documentos: boolean };
 
 /** Loads the device draft for this document (a blank one otherwise), then mounts the form. */
 export function FormularioPostulacion({ uid, documento, tipoDocumento, publico, edicion }: { uid: string; documento: string; tipoDocumento?: string; publico: boolean; edicion?: Edicion }) {
@@ -217,7 +218,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
         return;
       }
       const s = v.solicitante;
-      setResultado({ id: j.id, radicado: j.radicado, nombre: `${s.nombres} ${s.apellidos}`, en: new Date().toISOString(), carga: j.carga?.token });
+      setResultado({ id: j.id, radicado: j.radicado, nombre: `${s.nombres} ${s.apellidos}`, en: new Date().toISOString(), carga: j.carga?.token, documentos: PERFILES[CONVOCATORIA_POR_DEFECTO.perfil_documentos ?? ""]?.modalidades.includes(String(v.postulacion.modalidad)) === true });
     } catch (e) {
       setAviso((e as Error).message);
     } finally {
@@ -316,14 +317,43 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
   );
 }
 
+/** The stepper once the postulación is sent: the three steps are done and the last one, the documents, is open. */
+function PasosFinal() {
+  const pasos = [...PASOS.map((p) => p.corto), "Documentos"];
+  return (
+    <nav aria-label="Pasos de la postulación">
+      <ol className="flex items-start">
+        {pasos.map((nombre, i) => {
+          const ultimo = i === pasos.length - 1;
+          return (
+            <li key={nombre} className="flex flex-1 items-start last:flex-none">
+              <span aria-current={ultimo ? "step" : undefined} className="flex min-h-11 items-center gap-2 px-1">
+                <span aria-hidden="true" className={`grid size-7 shrink-0 place-items-center rounded-full border-2 text-xs font-bold ${ultimo ? "border-primary bg-primary text-on-primary ring-2 ring-primary/20" : "border-primary bg-bg text-primary"}`}>
+                  {ultimo ? i + 1 : <IconoCheck className="size-3.5" />}
+                </span>
+                <span className={`text-xs leading-tight sm:text-sm ${ultimo ? "font-bold text-primary-strong" : "sr-only font-semibold text-text sm:not-sr-only"}`}>{nombre}</span>
+              </span>
+              {!ultimo && <span aria-hidden="true" className="mx-1 mt-[1.35rem] h-0.5 min-w-3 flex-1 rounded-full bg-primary" />}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
 function Confirmacion({ r, publico }: { r: Resultado; publico: boolean }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     titulo.current?.focus();
     window.scrollTo({ top: 0 });
   }, []);
+  // Staff attach with their session; the citizen with the permission of the postulación just created (a retry after a
+  // lost answer gets none: the server never hands it out twice). No documents to ask: no fourth step either.
+  const conDocumentos = r.documentos && (!publico || !!r.carga);
   return (
     <section aria-labelledby="conf-titulo" className="mx-auto flex max-w-lg flex-col gap-6 py-4">
+      {conDocumentos && <PasosFinal />}
       <div className="overflow-hidden rounded-xl border border-border bg-bg shadow-[0_18px_40px_-24px_rgb(0_54_95/0.55)]">
         <div className="relative bg-[#00365f] px-6 pb-6 pt-5 text-white">
           <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-accent" />
@@ -348,10 +378,9 @@ function Confirmacion({ r, publico }: { r: Resultado; publico: boolean }) {
         </div>
       </div>
       <QrPostulacion id={r.id} radicado={r.radicado} />
-      {/* Staff attach with their session; the citizen with the permission of the postulación just created. */}
-      {(!publico || r.carga) && (
+      {conDocumentos && (
         <section aria-labelledby="conf-documentos" className="flex flex-col gap-3">
-          <h3 id="conf-documentos" className="text-lg font-bold text-primary-strong">Documentos de la postulación</h3>
+          <h3 id="conf-documentos" className="text-lg font-bold text-primary-strong">Paso 4: documentos de la postulación (opcional)</h3>
           {publico && <p className="text-sm text-muted">Puede adjuntarlos ahora, durante la próxima hora. Los que falten los recibe un funcionario en el punto de atención.</p>}
           <ListaDocumentos id={r.id} carga={r.carga} />
         </section>
