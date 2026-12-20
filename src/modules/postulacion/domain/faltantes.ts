@@ -50,7 +50,8 @@ const PROYECTO: Record<string, string> = { nombre: "Nombre del proyecto de vivie
 
 const falta = (v: unknown) => v === null || v === undefined || v === "";
 
-export function calcularFaltantes(r: Registro): Faltante[] {
+/** `documentos`: mandatory documents still missing (requisitos.ts `faltantesDocumentos`); listed after the data. */
+export function calcularFaltantes(r: Registro, documentos: readonly Faltante[] = []): Faltante[] {
   const out: Faltante[] = [];
   const s = r.solicitante;
   for (const [k, etiqueta] of Object.entries(SOLICITANTE)) if (falta(s[k])) out.push({ ruta: `solicitante.${k}`, etiqueta });
@@ -79,5 +80,5 @@ export function calcularFaltantes(r: Registro): Faltante[] {
   for (const f of p.fuentes) if (falta(p.recursos[f]?.valor)) out.push({ ruta: `postulacion.recursos.${f}.valor`, etiqueta: `Valor de: ${FUENTES_RECURSOS[f as FuenteRecurso]?.etiqueta ?? f}` });
   if (MODALIDADES_CON_CIERRE.includes(p.modalidad) && !p.fuentes.some((f) => (p.recursos[f]?.valor ?? 0) > 0))
     out.push({ ruta: "postulacion.fuentes", etiqueta: "Al menos una fuente de recursos con valor (cierre financiero)" });
-  return out;
+  return [...out, ...documentos];
 }
