@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { coincideContenido, convocatoriaSchema, DocumentoError, leerMeta, MAX_BYTES } from "./documento";
 
 const HOY = "2026-11-20";
-const meta = (extra: Record<string, unknown> = {}) => ({ tipo: "identidad", persona: "1144555666", nombre: "cedula.pdf", mime: "application/pdf", bytes: 1200, expedido_en: "2026-11-01", ...extra });
+const meta = (extra: Record<string, unknown> = {}) => ({ tipo: "cedula_titular", nombre: "cedula.pdf", mime: "application/pdf", bytes: 1200, expedido_en: "2026-11-01", ...extra });
 const estado = (cuerpo: unknown) => {
   try {
     leerMeta(cuerpo, HOY);

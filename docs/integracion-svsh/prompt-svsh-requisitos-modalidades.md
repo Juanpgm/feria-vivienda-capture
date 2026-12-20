@@ -14,7 +14,7 @@ feria-vivienda captura postulaciones en campo y aplica las mismas reglas de docu
 
 ## Qué necesito
 
-1. **Primero, confirmar lo que ya existe.** El contrato adjunto trae, en su sección 2, la tabla del perfil `vivienda_nueva_damnificados` tal como la entendió el otro equipo, marcada como provisional. Compárala con `backend/app/intake/requirements.py` y dime, fila por fila, qué código `tipo`, qué numeral, qué condición y qué plazo son los reales. Señala también si la lectura del plazo del contrato (sección 3: "no más de N días antes de la fecha de referencia") es la que implementa este código.
+1. **Lo que ya existe no cambia.** El perfil `vivienda_nueva_damnificados` de `backend/app/intake/requirements.py` ya está replicado allá tal cual (sección 2 del contrato adjunto). Úsalo como modelo de forma.
 2. **Después, las modalidades que faltan.** Para cada una, la lista de documentos con su fundamento.
 
 ## La regla más importante
@@ -29,12 +29,13 @@ Una tabla por perfil, con estas columnas:
 
 | Columna | Contenido |
 |---|---|
-| `tipo` | código estable en minúsculas con guion bajo; reutiliza los existentes cuando el documento sea el mismo |
-| `etiqueta` | nombre del documento como lo ve la persona |
+| `codigo` | código estable del requisito, en minúsculas con guion bajo |
+| `etiqueta` | nombre del requisito como lo ve la persona |
 | `numeral` | resolución, artículo y numeral que lo exige; vacío si es solo soporte de puntaje |
-| `alcance` | `hogar`, o `persona` si se pide por cada persona |
+| `opciones` | tipos de documento que lo cumplen (`tipo`, etiqueta, `max_dias`, `referencia`); reutiliza los `tipo` existentes cuando el documento sea el mismo |
 | `condicion` | cuándo se pide, en palabras y en términos de las respuestas del formulario |
-| `plazo` | días y desde cuándo se cuentan (`apertura` o `postulacion`), o vacío |
+
+La misma forma de `Requirement` y `Option` de `requirements.py`.
 
 Y aparte:
 

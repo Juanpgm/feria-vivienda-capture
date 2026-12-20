@@ -54,7 +54,7 @@ const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const COL = "postulantes_subsidios_emergencia";
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
 const registro = (doc: string) => ({
-  solicitante: { numero_documento: doc, nombre_completo: `Persona ${doc}`, ocupacion: "hogar" },
+  solicitante: { numero_documento: doc, nombre_completo: `Persona ${doc}`, ocupacion: "ninguna" },
   hogar: { integrantes: [] },
   postulacion: { modalidad: "1", obligacion: null, proyecto: null, fuentes: [], recursos: {} },
   estado: "sin_validar",
@@ -62,7 +62,7 @@ const registro = (doc: string) => ({
   faltantes: [{ ruta: "viejo", etiqueta: "viejo" }],
 });
 const convocatoria = { nombre: "C1", expedicion: "2026-11-01", apertura: "2026-12-01", cierre: "2026-12-31", perfil_documentos: "vivienda_nueva_damnificados" };
-const meta = (persona = "111") => leerMeta({ tipo: "identidad", persona, nombre: "cedula.pdf", mime: "application/pdf", bytes: PDF.length });
+const meta = (tipo = "cedula_titular") => leerMeta({ tipo, nombre: "cedula.pdf", mime: "application/pdf", bytes: PDF.length });
 const staff = { uid: "u1", correo: "f@cali.gov.co" };
 const llave = (id: string, doc: string) => `postulaciones/${id}/documentos/${doc}.pdf`;
 
@@ -86,7 +86,7 @@ describe("without a convocatoria (baseline behaviour)", () => {
 
 describe("with the 386 profile", () => {
   it("a mandatory document counts only after its checked confirmation", async () => {
-    const ruta = "documentos.identidad.111";
+    const ruta = "documentos.cedula_titular";
     expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain(ruta);
     const { id_documento } = await prepararDocumento(A, meta(), null);
     expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain(ruta); // prepared only: still missing
@@ -97,12 +97,12 @@ describe("with the 386 profile", () => {
     // withdrawn: missing again
     expect((await retirarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).toContain(ruta);
   });
-  it("refuses a person or a requirement the postulación does not have", async () => {
-    await expect(prepararDocumento(A, meta("222"), null)).rejects.toMatchObject({ status: 422 });
+  it("refuses a document type the postulación is not asked for (another person, or made up)", async () => {
+    await expect(prepararDocumento(A, meta("cedula_miembro_222"), null)).rejects.toMatchObject({ status: 422 });
     await expect(prepararDocumento(A, { ...meta(), tipo: "inventado" }, null)).rejects.toMatchObject({ status: 422 });
   });
   it("a document id of postulación B cannot be confirmed on A", async () => {
-    const { id_documento } = await prepararDocumento(B, meta("222"), null);
+    const { id_documento } = await prepararDocumento(B, meta(), null);
     s3.objetos.set(llave(B, id_documento), PDF);
     await expect(confirmarDocumento(A, id_documento, null)).rejects.toMatchObject({ status: 404 });
     expect(store.get(`${COL}/${B}/documentos/${id_documento}`)!.confirmado).toBe(false);
@@ -112,12 +112,19 @@ describe("with the 386 profile", () => {
     s3.objetos.set(llave(A, id_documento), new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e, 0x20, 0x20]));
     await expect(confirmarDocumento(A, id_documento, null)).rejects.toMatchObject({ status: 415 });
     expect(s3.objetos.size).toBe(0);
-    expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain("documentos.identidad.111");
+    expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain("documentos.cedula_titular");
     // The record stays, marked as rejected, so its key is still known: the presigned PUT of that key lives a few more
     // minutes and could store a second file, which the delete of the postulación must be able to remove.
     expect(await llavesDe(A)).toEqual([llave(A, id_documento)]);
     s3.objetos.set(llave(A, id_documento), PDF);
     await expect(confirmarDocumento(A, id_documento, null)).rejects.toMatchObject({ status: 404 });
+  });
+  it("accepts any alternative of a requirement, and that document then meets it", async () => {
+    const { id_documento } = await prepararDocumento(A, meta("prueba_posesion"), staff);
+    s3.objetos.set(llave(A, id_documento), PDF);
+    const r = await confirmarDocumento(A, id_documento, staff);
+    expect(r.faltantes!.map((f) => f.ruta)).not.toContain("documentos.propiedad_inmueble_afectado");
+    expect(r.faltantes!.map((f) => f.ruta)).toContain("documentos.afectacion_sismo");
   });
   it("a validated postulación takes no more documents", async () => {
     store.set(`${COL}/${A}`, { ...registro("111"), estado: "valido" });
@@ -132,7 +139,7 @@ describe("with the 386 profile", () => {
     // ...but once those links expired (15 min) the slots are free again, for the citizen and for staff.
     const { id_documento } = await prepararDocumento(A, meta(), staff, t0 + 16 * 60_000);
     s3.objetos.set(llave(A, id_documento), PDF);
-    expect((await confirmarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).not.toContain("documentos.identidad.111");
+    expect((await confirmarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).not.toContain("documentos.cedula_titular");
   });
   it("60 confirmed documents are the cap, whatever their age", async () => {
     const t0 = Date.UTC(2026, 11, 20, 15);

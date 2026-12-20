@@ -1,9 +1,11 @@
-// Documents a postulación must attach, by Resolución F.E.V. 4244.0.9.10.386-2026 (article 2, numerals 1 to 9), ported
-// from `requirements_for` of the SVSH system so both apps ask for the same things under the same names
+// Documents a postulación must attach, by Resolución F.E.V. 4244.0.9.10.386-2026 (article 2, numerals 1 to 9).
+// Port of `backend/app/intake/requirements.py` of the SVSH system (the definitive one): same requirement codes,
+// numerals, document types, deadlines and state priority, so a document received here means the same thing there
 // (docs/integracion-svsh/contrato-documentos.md). Pure: no I/O, the same code runs on screen and on the server.
 //
-// PROVISIONAL: the `tipo` codes and `numeral` values below come from a paraphrase of the SVSH rules, not from its
-// source (`backend/app/intake/requirements.py`). Check them against that file before real use; only this table changes.
+// A requirement is met by ANY of its options (a folio de matrícula OR a proof of possession); a document is matched to
+// requirements by its type alone, so one document can meet two of them (the subsidy letter: spouse bond and funding).
+// The person is part of the code (`cedula_miembro_<documento>`), as in the SVSH.
 import { calcularEdad } from "@/modules/composicion/domain/derivaciones";
 import { fechaBogota } from "@/shared/tiempo";
 import type { Faltante } from "./faltantes";
@@ -21,106 +23,167 @@ export type Convocatoria = {
 export const VIGENCIA_386 = "2026-10-28";
 export const usa386 = (c: Convocatoria) => (c.expedicion ?? c.apertura) > VIGENCIA_386;
 
-/** A document must not be issued more than `dias` days before its reference date. */
-type Plazo = { dias: number; desde: "apertura" | "postulacion" };
+type Referencia = "apertura" | "postulacion";
+/** One document type that meets a requirement. With `max_dias`, it must not be issued more than that before its reference date. */
+export type Opcion = { tipo: string; etiqueta: string; max_dias?: number; referencia?: Referencia };
+export type Requisito = {
+  codigo: string;
+  etiqueta: string;
+  opciones: readonly Opcion[];
+  /** Numeral of article 2 that asks for it; null for score supports. A requirement with a numeral is mandatory. */
+  numeral: number | null;
+  obligatorio: boolean;
+  motivo: string;
+  /** Who it belongs to, to group the list on screen: the person's document number, or "hogar". Not part of the SVSH model. */
+  persona: string;
+};
+
 type Persona = { numero_documento?: unknown; fecha_nacimiento?: unknown; ocupacion?: unknown; condiciones_especiales?: unknown; parentesco?: unknown };
 type Registro = {
-  solicitante: Persona & { nombre_completo?: unknown; sisben?: unknown };
+  solicitante: Persona & { sisben?: unknown; sisben_grupo?: unknown };
   hogar: { integrantes: readonly (Persona & { nombres_apellidos?: unknown })[] };
-  postulacion: { modalidad: string; fuentes: readonly string[] };
-};
-type Fila = {
-  tipo: string;
-  etiqueta: string;
-  /** Numeral of article 2 that asks for it; null = PROVISIONAL, to be filled from the SVSH source. */
-  numeral: string | null;
-  obligatorio: boolean;
-  plazo?: Plazo;
-  /** Household rows: asked once when the record matches. */
-  hogar?: (r: Registro) => boolean;
-  /** Person rows: asked for each person (applicant and members) that matches. */
-  persona?: (p: Persona) => boolean;
+  postulacion: { modalidad: string; recursos?: Partial<Record<string, { valor?: number | null } | undefined>> };
 };
 
 const HOGAR = "hogar";
-const siempre = () => true;
-const conCondicion = (p: Persona) => Array.isArray(p.condiciones_especiales) && p.condiciones_especiales.some((c) => c !== "ninguna");
+const requisito = (codigo: string, etiqueta: string, opciones: readonly Opcion[], numeral: number | null, motivo = "", persona = HOGAR): Requisito => ({ codigo, etiqueta, opciones, numeral, obligatorio: numeral !== null, motivo, persona });
+/** A requirement met by one document type, whose type is the requirement code. */
+const unico = (codigo: string, etiqueta: string, numeral: number | null, motivo = "", persona = HOGAR, limite: Pick<Opcion, "max_dias" | "referencia"> = {}) =>
+  requisito(codigo, etiqueta, [{ tipo: codigo, etiqueta, ...limite }], numeral, motivo, persona);
 
-/** Profile -> the modalities it applies to and its rows. A new modality is a new entry here, not new code. */
-export const PERFILES: Record<string, { modalidades: readonly string[]; filas: readonly Fila[] }> = {
-  vivienda_nueva_damnificados: {
-    modalidades: ["1"],
-    filas: [
-      { tipo: "identidad", etiqueta: "Documento de identidad", numeral: null, obligatorio: true, persona: siempre },
-      { tipo: "matrimonio_union", etiqueta: "Registro de matrimonio o declaración de unión marital", numeral: null, obligatorio: true, hogar: (r) => r.hogar.integrantes.some((m) => m.parentesco === "conyuge") },
-      { tipo: "ingresos_empleado", etiqueta: "Certificado laboral del empleador", numeral: null, obligatorio: true, plazo: { dias: 90, desde: "apertura" }, persona: (p) => p.ocupacion === "empleado" },
-      { tipo: "ingresos_independiente", etiqueta: "Soporte de ingresos como independiente", numeral: null, obligatorio: true, persona: (p) => p.ocupacion === "independiente" },
-      { tipo: "folio_matricula", etiqueta: "Folio de matrícula inmobiliaria", numeral: null, obligatorio: true, plazo: { dias: 30, desde: "postulacion" }, hogar: siempre },
-      { tipo: "soporte_dano", etiqueta: "Soporte del daño de la vivienda", numeral: null, obligatorio: true, hogar: siempre },
-      { tipo: "acuerdo_pago", etiqueta: "Acuerdo de pago o soporte de financiación", numeral: null, obligatorio: true, plazo: { dias: 90, desde: "apertura" }, hogar: siempre },
-      { tipo: "certificado_residencia", etiqueta: "Certificado de residencia", numeral: null, obligatorio: true, plazo: { dias: 90, desde: "postulacion" }, hogar: siempre },
-      { tipo: "autorizacion_datos", etiqueta: "Autorización de tratamiento de datos", numeral: null, obligatorio: true, hogar: siempre },
-      // Score supports: never mandatory.
-      { tipo: "certificado_sisben", etiqueta: "Certificado del Sisbén", numeral: null, obligatorio: false, hogar: (r) => r.solicitante.sisben === true },
-      { tipo: "certificado_condicion", etiqueta: "Certificado de la condición especial", numeral: null, obligatorio: false, persona: conCondicion },
-      { tipo: "certificado_cesantias", etiqueta: "Certificado de cesantías", numeral: null, obligatorio: false, hogar: (r) => r.postulacion.fuentes.includes("cesantias") },
-    ],
-  },
-};
+const CARTA_SFV: Opcion = { tipo: "carta_asignacion_sfv", etiqueta: "Carta de asignación del Subsidio Familiar de Vivienda (Gobierno Nacional o Caja)" };
+/**
+ * Numerals 1 and 2. The SVSH asks one or the other by the applicant's civil status (married / marital union); this
+ * app's format has a single answer for both ("casado o unión marital"), so it accepts either document. The type of the
+ * document received keeps the distinction.
+ */
+const VINCULO = requisito(
+  "vinculo_conyugal",
+  "Registro civil de matrimonio o declaración de la unión marital de hecho",
+  [
+    { tipo: "registro_matrimonio", etiqueta: "Registro civil de matrimonio" },
+    { tipo: "declaracion_union_marital", etiqueta: "Escritura pública, acta de conciliación o sentencia de la unión marital" },
+    CARTA_SFV,
+  ],
+  1,
+  "Cónyuge o compañero(a) en el hogar. La carta de asignación del subsidio familiar exime",
+);
+const DEL_HOGAR: readonly Requisito[] = [
+  requisito("propiedad_inmueble_afectado", "Propiedad o posesión del inmueble afectado por el sismo", [
+    { tipo: "folio_matricula", etiqueta: "Folio de matrícula inmobiliaria", max_dias: 30, referencia: "postulacion" },
+    { tipo: "prueba_posesion", etiqueta: "Prueba de posesión material (Ley 1561 de 2012, artículo 11)" },
+  ], 5),
+  requisito("afectacion_sismo", "Afectación de la vivienda por el sismo del 10 de agosto de 2026", [
+    { tipo: "registro_damnificados", etiqueta: "Registro Único de Damnificados (RUD) - EDAN" },
+    { tipo: "orden_demolicion", etiqueta: "Acto que ordena la demolición o documento equivalente" },
+  ], 6),
+  requisito("recursos_vivienda", "Recursos para la adquisición de la vivienda", [
+    CARTA_SFV,
+    { tipo: "certificado_ahorro_programado", etiqueta: "Certificado de cuenta de ahorro programado" },
+    { tipo: "certificacion_credito", etiqueta: "Certificación de crédito bancario, FNA u otra entidad" },
+    { tipo: "constancia_cuota_inicial", etiqueta: "Constancia de aportes a la cuota inicial" },
+    { tipo: "soporte_fondo_milagro", etiqueta: "Soporte del Fondo Milagro" },
+    { tipo: "acuerdo_pago", etiqueta: "Acuerdo de pago autenticado con el oferente del proyecto", max_dias: 90, referencia: "apertura" },
+  ], 7),
+  requisito("certificado_vecindad", "Certificado de vecindad con el tiempo de residencia en Cali", [{ tipo: "certificado_vecindad", etiqueta: "Certificado de vecindad", max_dias: 90, referencia: "postulacion" }], 8),
+  requisito("autorizacion_datos", "Autorización de tratamiento de datos personales firmada por el jefe de hogar", [{ tipo: "autorizacion_datos", etiqueta: "Formato de autorización firmado" }], 9),
+];
 
-export type Requisito = {
-  tipo: string;
-  /** Document number of the person it belongs to, or "hogar". */
-  persona: string;
-  nombre_persona: string | null;
-  etiqueta: string;
-  numeral: string | null;
-  obligatorio: boolean;
-  plazo: Plazo | null;
-};
+const PUNTAJE = "Soporte para el puntaje";
+/**
+ * Score supports (never mandatory), in the SVSH order. Left: the special conditions of this app's format that call for
+ * each one. The SVSH asks these as yes/no questions about the household; here anyone in the household declaring the
+ * condition calls for the support. Conditions of the format with no SVSH support (indígena, LGBTI, ...) ask for nothing.
+ */
+const SOPORTES: readonly (readonly [readonly string[], string, string, Opcion?])[] = [
+  [["discapacidad"], "certificado_discapacidad", "Certificado de discapacidad"],
+  [["victima_conflicto"], "certificado_victima_conflicto", "Certificado de víctima (RUV)"],
+  [["mujer_victima_vbg"], "soporte_violencia_genero", "Soporte de víctima de violencia de género"],
+  [["campesino"], "soporte_poblacion_campesina", "Soporte de población campesina"],
+  [["desmovilizado"], "certificado_reincorporado", "Certificado de reincorporación o desmovilización"],
+  [["reciclador"], "certificado_reciclador", "Certificado de reciclador"],
+  [["docente_oficial"], "certificado_vinculacion_oficial", "Certificado de docente oficial"],
+  [["empleado_publico"], "certificado_vinculacion_distrito", "Certificado de empleado público o trabajador oficial"],
+  [["sector_salud"], "certificado_servidor_salud", "Certificado de servidor de la salud"],
+  [["miembro_jal"], "certificado_junta_local", "Certificado de miembro de JAL"],
+  [["miembro_jac"], "certificado_junta_comunal", "Certificado de miembro de JAC"],
+  [["fuerza_publica", "veterano_fuerza_publica"], "certificado_fuerza_publica", "Certificado de miembro o veterano de la Fuerza Pública"],
+  [["deportista_alto_rendimiento"], "certificado_deportista", "Certificado de deportista de alto rendimiento"],
+  // One condition of the format covers two SVSH supports: either document is accepted.
+  [["madre_padre_comunitario"], "certificado_madre_comunitaria", "Certificado de madre o padre comunitario", { tipo: "soporte_cuidador_discapacidad", etiqueta: "Soporte de cuidador de persona con discapacidad" }],
+];
 
-/** Identity document a person holds at their age (registro civil under 7, tarjeta de identidad under 18). */
+/** Profile -> the modalities of this app it covers. The requirements themselves are `requisitosPara`. */
+export const PERFILES: Record<string, { modalidades: readonly string[] }> = { vivienda_nueva_damnificados: { modalidades: ["1"] } };
+
+const esFecha = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 function etiquetaIdentidad(p: Persona, hoy: string) {
-  const edad = typeof p.fecha_nacimiento === "string" && p.fecha_nacimiento ? calcularEdad(p.fecha_nacimiento, hoy) : 18;
+  if (!esFecha(p.fecha_nacimiento) || p.fecha_nacimiento > hoy) return "Documento de identidad";
+  const edad = calcularEdad(p.fecha_nacimiento, hoy);
   return edad < 7 ? "Registro civil de nacimiento" : edad < 18 ? "Tarjeta de identidad" : "Cédula de ciudadanía";
+}
+/** Key of each member inside the codes: the document number when it is 3 to 15 digits and not repeated, else its position. */
+function llavesIntegrantes(integrantes: readonly Persona[]): string[] {
+  const llaves: string[] = [];
+  integrantes.forEach((m, i) => {
+    const numero = String(m.numero_documento ?? "").trim();
+    const llave = /^[0-9]{3,15}$/.test(numero) ? numero : `pos${i + 1}`;
+    llaves.push(llaves.includes(llave) ? `pos${i + 1}` : llave);
+  });
+  return llaves;
+}
+function ingresos(p: Persona, sufijo: string, nombre: string, persona: string): Requisito[] {
+  if (p.ocupacion === "empleado") return [unico(`certificacion_laboral_${sufijo}`, `Certificación laboral de ${nombre}`, 4, "Integrante que trabaja como empleado", persona, { max_dias: 90, referencia: "apertura" })];
+  if (p.ocupacion === "independiente") return [unico(`declaracion_ingresos_${sufijo}`, `Declaración juramentada de ingresos de ${nombre} (formato FEV)`, 4, "Integrante que trabaja como independiente", persona)];
+  return [];
 }
 
 /** The requirements of this record. Empty without a convocatoria under the 386, without a profile, or for a modality the profile does not cover. */
 export function requisitosPara(r: Registro, c: Convocatoria | null, hoy: string = fechaBogota()): Requisito[] {
   const perfil = c?.perfil_documentos ? PERFILES[c.perfil_documentos] : undefined;
   if (!c || !perfil || !usa386(c) || !perfil.modalidades.includes(r.postulacion.modalidad)) return [];
-  const personas = [
-    { p: r.solicitante as Persona, nombre: r.solicitante.nombre_completo },
-    ...r.hogar.integrantes.map((m) => ({ p: m as Persona, nombre: m.nombres_apellidos })),
-  ].filter((x) => typeof x.p.numero_documento === "string" && x.p.numero_documento);
+  const titular = String(r.solicitante.numero_documento ?? "titular");
+  const llaves = llavesIntegrantes(r.hogar.integrantes);
+  const miembros = r.hogar.integrantes.map((m, i) => ({ m, llave: llaves[i], nombre: String(m.nombres_apellidos ?? "").trim() || `miembro ${i + 1}` }));
   const out: Requisito[] = [];
-  for (const f of perfil.filas) {
-    const base = { tipo: f.tipo, numeral: f.numeral, obligatorio: f.obligatorio, plazo: f.plazo ?? null };
-    if (f.hogar?.(r)) out.push({ ...base, persona: HOGAR, nombre_persona: null, etiqueta: f.etiqueta });
-    if (f.persona)
-      for (const { p, nombre } of personas)
-        if (f.persona(p)) out.push({ ...base, persona: String(p.numero_documento), nombre_persona: nombre ? String(nombre) : null, etiqueta: f.tipo === "identidad" ? etiquetaIdentidad(p, hoy) : f.etiqueta });
-  }
+  if (r.hogar.integrantes.some((m) => m.parentesco === "conyuge")) out.push(VINCULO);
+  out.push(unico("cedula_titular", "Cédula de ciudadanía del titular", 3, "", titular));
+  for (const { m, llave, nombre } of miembros) out.push(unico(`cedula_miembro_${llave}`, `${etiquetaIdentidad(m, hoy)} de ${nombre}`, 3, "Miembro del hogar", llave));
+  out.push(...ingresos(r.solicitante, "titular", "titular", titular));
+  for (const { m, llave, nombre } of miembros) out.push(...ingresos(m, `miembro_${llave}`, nombre, llave));
+  out.push(...DEL_HOGAR);
+
+  if (r.solicitante.sisben === true && typeof r.solicitante.sisben_grupo === "string" && "ABCD".includes(r.solicitante.sisben_grupo))
+    out.push(unico("certificado_sisben", "Certificado del Sisbén IV", null, PUNTAJE));
+  const condiciones = new Set([r.solicitante, ...r.hogar.integrantes].flatMap((p) => (Array.isArray(p.condiciones_especiales) ? (p.condiciones_especiales as string[]) : [])));
+  for (const [de, tipo, etiqueta, otra] of SOPORTES)
+    if (de.some((cond) => condiciones.has(cond))) out.push(requisito(tipo, etiqueta, [{ tipo, etiqueta }, ...(otra ? [otra] : [])], null, PUNTAJE));
+  if ((r.postulacion.recursos?.cesantias?.valor ?? 0) > 0) out.push(unico("certificado_cesantias", "Certificado del fondo de cesantías", null, PUNTAJE));
   return out;
 }
 
-export type DocumentoVigente = { tipo: string; persona: string; expedido_en: string | null; recibido_en: string };
+export type DocumentoVigente = { tipo: string; expedido_en: string | null; recibido_en: string };
 export type EstadoRequisito = "adjunto" | "vencido" | "sin_fecha" | "pendiente";
 
-const restarDias = (fecha: string, dias: number) => new Date(Date.parse(`${fecha}T00:00:00Z`) - dias * 86_400_000).toISOString().slice(0, 10);
+const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000);
+/** Best state first, as the SVSH checklist: one good document is enough; an undated one is nearer to good than an expired one. */
+const PRIORIDAD: readonly EstadoRequisito[] = ["adjunto", "sin_fecha", "vencido"];
 
 /**
- * State of one requirement given the live documents. With a deadline, the issue date is compared against the opening
- * of the convocatoria or the date of the postulación (this one capped at the closing date).
+ * State of one requirement given the live documents. A deadline compares the issue date against the opening of the
+ * convocatoria or the date of the postulación (this one capped at the closing date).
  */
 export function estadoRequisito(q: Requisito, documentos: readonly DocumentoVigente[], c: Convocatoria, fechaPostulacion: string): EstadoRequisito {
-  const suyos = documentos.filter((d) => d.tipo === q.tipo && d.persona === q.persona);
-  if (!suyos.length) return "pendiente";
-  if (!q.plazo) return "adjunto";
-  const referencia = q.plazo.desde === "apertura" ? c.apertura : fechaPostulacion < c.cierre ? fechaPostulacion : c.cierre;
-  const limite = restarDias(referencia, q.plazo.dias);
-  if (suyos.some((d) => d.expedido_en && d.expedido_en >= limite)) return "adjunto";
-  return suyos.some((d) => d.expedido_en) ? "vencido" : "sin_fecha";
+  const postulacion = fechaPostulacion < c.cierre ? fechaPostulacion : c.cierre;
+  const hallados = new Set<EstadoRequisito>();
+  for (const o of q.opciones)
+    for (const d of documentos) {
+      if (d.tipo !== o.tipo) continue;
+      if (o.max_dias === undefined) hallados.add("adjunto");
+      else if (!d.expedido_en) hallados.add("sin_fecha");
+      else hallados.add(diasEntre(d.expedido_en, o.referencia === "apertura" ? c.apertura : postulacion) > o.max_dias ? "vencido" : "adjunto");
+    }
+  return PRIORIDAD.find((e) => hallados.has(e)) ?? "pendiente";
 }
 
 /** Received after the closing day, in Bogota time (the closing day is on time). A mark only: computed on read, blocks nothing. */
@@ -134,12 +197,7 @@ export function listaDeChequeo(r: Registro, documentos: readonly DocumentoVigent
 
 const NOTA: Record<EstadoRequisito, string> = { adjunto: "", pendiente: "", vencido: " (fecha de expedición vencida)", sin_fecha: " (falta la fecha de expedición)" };
 
-/** Mandatory requirements that are not attached, as `faltantes` (article 4, paragraph 2: they block the validation). */
+/** Mandatory requirements that are not attached, as `faltantes` (article 4, paragraph 2: they block the validation). Same path as the SVSH. */
 export function faltantesDocumentos(lista: readonly ItemChequeo[]): Faltante[] {
-  return lista
-    .filter((q) => q.obligatorio && q.estado !== "adjunto")
-    .map((q) => ({
-      ruta: `documentos.${q.tipo}.${q.persona}`,
-      etiqueta: `${q.persona === HOGAR ? "Documento del hogar" : `Documento de ${q.nombre_persona ?? q.persona}`}: ${q.etiqueta}${NOTA[q.estado]}`,
-    }));
+  return lista.filter((q) => q.obligatorio && q.estado !== "adjunto").map((q) => ({ ruta: `documentos.${q.codigo}`, etiqueta: `Documento: ${q.etiqueta}${NOTA[q.estado]}` }));
 }

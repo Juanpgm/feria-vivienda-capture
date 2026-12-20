@@ -23,5 +23,5 @@ La decisión es no duplicar: cada sistema conserva lo que hace mejor y ambos com
 ## Estado
 
 - Hecho aquí: lista de documentos de la Resolución 386-2026 para el perfil `vivienda_nueva_damnificados`, carga por persona, estados, plazos, marca de fuera de término y bloqueo de la validación.
-- **Pendiente de confirmar:** los códigos `tipo` y los numerales de la tabla de requisitos se armaron con una paráfrasis de las reglas del SVSH. Hay que contrastarlos con `backend/app/intake/requirements.py` (ver `contrato-documentos.md`, sección 2).
+- Los códigos de requisito, los tipos de documento, los numerales y los plazos son los de `backend/app/intake/requirements.py` del SVSH (contrastados el 2026-12-20). Las diferencias que quedan, por los datos que captura el formato de esta app, están en `contrato-documentos.md`, sección 2.
 - No hay sincronización en línea. El intercambio es por exportación (`scripts/exportar-postulaciones-svsh.mjs`).

@@ -22,8 +22,8 @@ const fechaReal = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(
 const fecha = (mensaje: string) => z.string().refine(fechaReal, mensaje);
 
 const metaSchema = z.object({
-  tipo: z.string().regex(/^[a-z0-9_]{1,40}$/, "Tipo de documento inválido"),
-  persona: z.string().regex(/^[A-Za-z0-9]{1,20}$/, "Persona inválida"),
+  // Document type of the SVSH contract; the person is part of it (cedula_miembro_<documento>).
+  tipo: z.string().regex(/^[a-z0-9_]{1,64}$/, "Tipo de documento inválido"),
   // No path separators nor control characters: the name is only ever shown, never used as a path.
   nombre: z.string().trim().min(1, "Falta el nombre del archivo").max(255, "El nombre del archivo es demasiado largo").regex(/^[^/\\\u0000-\u001f\u007f]+$/, "El nombre del archivo tiene caracteres no permitidos"),
   mime: z.enum(Object.keys(EXTENSIONES) as [MimeDocumento, ...MimeDocumento[]], { error: "Solo se aceptan archivos PDF, JPG o PNG" }),

@@ -49,7 +49,7 @@ import { DELETE as retirar, GET as enlace } from "./[id]/documentos/[doc]/route"
 const emitir = emitirCarga as unknown as (id: string, ahora?: number) => { token: string };
 const pedir = (token?: string, cuerpo?: unknown) =>
   new Request("http://x", { method: cuerpo ? "POST" : "GET", headers: token ? { "x-carga-postulacion": token } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-const meta = { tipo: "identidad", persona: "1144555666", nombre: "cedula.pdf", mime: "application/pdf", bytes: 1200 };
+const meta = { tipo: "cedula_titular", nombre: "cedula.pdf", mime: "application/pdf", bytes: 1200 };
 const de = (id: string, doc = DOC) => ({ params: Promise.resolve({ id, doc }) });
 const funcionario = { uid: "u1", correo: "f@cali.gov.co", rol: "usuario" };
 

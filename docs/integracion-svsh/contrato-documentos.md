@@ -16,46 +16,70 @@ Si alguna falla, la lista queda vacía y la postulación sigue su curso sin docu
 
 El único perfil definido es `vivienda_nueva_damnificados`. En feria-vivienda se aplica a la modalidad 1 (adquisición de vivienda nueva); este vínculo es un supuesto pendiente de confirmar.
 
-## 2. Tabla de requisitos del perfil `vivienda_nueva_damnificados`
+## 2. Requisitos del perfil `vivienda_nueva_damnificados`
 
-> **Provisional.** Los códigos `tipo` y los numerales se tomaron de una descripción del SVSH, no de su código. Antes de usar la app con postulaciones reales hay que igualarlos a los de `requirements.py`. En feria-vivienda el cambio es solo en la tabla `PERFILES`.
+Tomados de `backend/app/intake/requirements.py` del SVSH (`requirements_for`). feria-vivienda los replica en `src/modules/postulacion/domain/requisitos.ts` con los mismos códigos, numerales, tipos de documento y plazos.
 
-| `tipo` | Documento | Alcance | Se pide cuando | Obligatorio | Plazo |
-|---|---|---|---|---|---|
-| `identidad` | Registro civil (menor de 7 años), tarjeta de identidad (7 a 17) o cédula (18 o más) | cada persona | siempre | sí | no |
-| `matrimonio_union` | Registro de matrimonio o declaración de unión marital | hogar | hay un integrante con parentesco cónyuge o compañero | sí | no |
-| `ingresos_empleado` | Certificado laboral del empleador | cada persona | su ocupación es empleado | sí | 90 días, desde la apertura |
-| `ingresos_independiente` | Soporte de ingresos como independiente | cada persona | su ocupación es independiente | sí | no |
-| `folio_matricula` | Folio de matrícula inmobiliaria | hogar | siempre | sí | 30 días, desde la postulación |
-| `soporte_dano` | Soporte del daño de la vivienda | hogar | siempre | sí | no |
-| `acuerdo_pago` | Acuerdo de pago o soporte de financiación | hogar | siempre | sí | 90 días, desde la apertura |
-| `certificado_residencia` | Certificado de residencia | hogar | siempre | sí | 90 días, desde la postulación |
-| `autorizacion_datos` | Autorización de tratamiento de datos | hogar | siempre | sí | no |
-| `certificado_sisben` | Certificado del Sisbén | hogar | el titular está en el Sisbén | no | no |
-| `certificado_condicion` | Certificado de la condición especial | cada persona | declara alguna condición especial | no | no |
-| `certificado_cesantias` | Certificado de cesantías | hogar | las cesantías son fuente de recursos | no | no |
+Cómo funciona el modelo:
 
-Los tres últimos son soportes de puntaje: nunca bloquean.
+- Un **requisito** (`codigo`) se cumple con **cualquiera de sus opciones**. Cada opción es un tipo de documento (`tipo`), con su propio plazo.
+- Un documento se asocia a los requisitos solo por su `tipo`. Un mismo documento puede cumplir dos requisitos: la carta de asignación del subsidio familiar cumple el vínculo conyugal y los recursos.
+- La persona va dentro del código: `cedula_miembro_<llave>`. La llave es el número de documento del integrante si tiene de 3 a 15 dígitos y no se repite; si no, `pos<N>` con su posición en el hogar. No hay campo `persona` en el registro del documento.
+- Es obligatorio el requisito que tiene numeral del artículo 2.
 
-En el SVSH es obligatorio el requisito que tiene numeral del artículo 2. En feria-vivienda la columna `numeral` está vacía a la espera de los valores reales y la obligatoriedad se guarda aparte (`obligatorio`).
+### Obligatorios, en el orden de la lista
+
+| Numeral | `codigo` | Se pide cuando | Opciones (`tipo`) | Plazo |
+|---|---|---|---|---|
+| 1 | `vinculo_matrimonial` | hay cónyuge en el hogar y el titular es casado | `registro_matrimonio`, `carta_asignacion_sfv` | no |
+| 2 | `union_marital` | hay cónyuge en el hogar y el titular no es casado | `declaracion_union_marital`, `carta_asignacion_sfv` | no |
+| 3 | `cedula_titular` | siempre | `cedula_titular` | no |
+| 3 | `cedula_miembro_<llave>` | por cada integrante; la etiqueta cambia con la edad (registro civil hasta 6 años, tarjeta de identidad de 7 a 17, cédula desde 18) | el mismo código | no |
+| 4 | `certificacion_laboral_titular`, `certificacion_laboral_miembro_<llave>` | la persona es empleada | el mismo código | 90 días, apertura |
+| 4 | `declaracion_ingresos_titular`, `declaracion_ingresos_miembro_<llave>` | la persona es independiente | el mismo código | no |
+| 5 | `propiedad_inmueble_afectado` | siempre | `folio_matricula` (30 días, postulación), `prueba_posesion` | por opción |
+| 6 | `afectacion_sismo` | siempre | `registro_damnificados`, `orden_demolicion` | no |
+| 7 | `recursos_vivienda` | siempre | `carta_asignacion_sfv`, `certificado_ahorro_programado`, `certificacion_credito`, `constancia_cuota_inicial`, `soporte_fondo_milagro`, `acuerdo_pago` (90 días, apertura) | por opción |
+| 8 | `certificado_vecindad` | siempre | `certificado_vecindad` | 90 días, postulación |
+| 9 | `autorizacion_datos` | siempre | `autorizacion_datos` | no |
+
+### Soportes de puntaje (sin numeral, nunca bloquean)
+
+`certificado_sisben`, `certificado_discapacidad`, `certificado_victima_conflicto`, `soporte_violencia_genero`, `soporte_cuidador_discapacidad`, `soporte_poblacion_campesina`, `certificado_reincorporado`, `certificado_reciclador`, `certificado_vinculacion_oficial`, `certificado_vinculacion_distrito`, `certificado_servidor_salud`, `certificado_junta_local`, `certificado_junta_comunal`, `certificado_fuerza_publica`, `certificado_deportista`, `certificado_madre_comunitaria`, `certificado_cesantias`.
+
+### Diferencias de feria-vivienda, por los datos que captura su formato
+
+| Tema | SVSH | feria-vivienda |
+|---|---|---|
+| Numerales 1 y 2 | dos requisitos, según el estado civil del titular | un requisito, `vinculo_conyugal` (numeral 1), que acepta `registro_matrimonio`, `declaracion_union_marital` o `carta_asignacion_sfv`. El formato tiene una sola respuesta para "casado o unión marital". Los `tipo` de documento son los mismos |
+| Cónyuge | integrante con parentesco `spouse` | integrante con parentesco `conyuge` ("cónyuge o compañero(a)") |
+| Ocupación | `employee`, `self_employed` | `empleado`, `independiente` |
+| Sisbén | `titular.categoria_sisben` en A, B, C o D | `solicitante.sisben` es sí y `sisben_grupo` en A, B, C o D |
+| Condiciones de puntaje | preguntas sí/no en `condiciones_titular` | la condición declarada por cualquier persona del hogar (`condiciones_especiales`). Correspondencia en `SOPORTES` de `requisitos.ts` |
+| Madre comunitaria y cuidador | dos condiciones, dos soportes | una sola condición del formato: el requisito `certificado_madre_comunitaria` acepta también `soporte_cuidador_discapacidad` |
+| Cesantías | `recursos.cesantias` mayor que cero | `postulacion.recursos.cesantias.valor` mayor que cero |
+
+Por estas diferencias los **códigos de requisito** de una postulación pueden no coincidir uno a uno (`vinculo_conyugal`). Los **tipos de documento** sí coinciden siempre, y son lo único que se guarda: el SVSH puede recalcular su lista con los documentos importados.
 
 ## 3. Estado de cada requisito
 
 | Estado | Significado |
 |---|---|
-| `pendiente` | No hay ningún documento vigente para ese requisito y esa persona |
-| `sin_fecha` | El requisito tiene plazo y el documento no trae fecha de expedición |
+| `pendiente` | No hay ningún documento vigente de ninguna de las opciones del requisito |
+| `sin_fecha` | La opción tiene plazo y el documento no trae fecha de expedición |
 | `vencido` | La fecha de expedición es anterior al límite del plazo |
 | `adjunto` | Hay al menos un documento vigente que cumple |
 
+Con varios documentos gana el mejor estado, en este orden: `adjunto`, `sin_fecha`, `vencido` (`STATUS_PRIORITY`).
+
 Cálculo del plazo: un plazo de *N* días significa que el documento no puede haberse expedido más de *N* días antes de su fecha de referencia.
 
-- `desde: apertura` → la referencia es la fecha de apertura de la convocatoria.
-- `desde: postulacion` → la referencia es la fecha de la postulación, topada en la fecha de cierre de la convocatoria.
+- `referencia: apertura` → la referencia es la fecha de apertura de la convocatoria.
+- `referencia: postulacion` → la referencia es la fecha de la postulación, topada en la fecha de cierre de la convocatoria.
 
-> Esta lectura del plazo ("no más de N días antes") es un supuesto de feria-vivienda. Si el SVSH lo calcula distinto, manda el SVSH.
+Es el cálculo de `_document_status`: vencido si `(referencia - expedido_en).days > max_dias`.
 
-Efecto: mientras un requisito obligatorio no esté `adjunto`, el SVSH rechaza el envío (422) y feria-vivienda no deja validar la postulación (aparece en `faltantes` con ruta `documentos.{tipo}.{persona}`).
+Efecto: mientras un requisito obligatorio no esté `adjunto`, el SVSH rechaza el envío (422) y feria-vivienda no deja validar la postulación (aparece en `faltantes` con ruta `documentos.{codigo}`, la misma de `submission_problems`).
 
 ## 4. Fuera de término
 
@@ -82,8 +106,7 @@ Mismos nombres que `bronze_app.documento`:
 | Campo | Contenido |
 |---|---|
 | `id_documento` | UUID |
-| `tipo` | código de la tabla de la sección 2 |
-| `persona` | número de documento de la persona, o `hogar` (propio de feria-vivienda; el SVSH no tiene este campo en la descripción recibida) |
+| `tipo` | tipo de documento de la sección 2 (`tipo_documento` en el SVSH); incluye a la persona cuando aplica |
 | `nombre` | nombre original del archivo |
 | `mime`, `bytes`, `sha256` | tipo, tamaño y huella del contenido guardado |
 | `expedido_en` | fecha de expedición o `null` |
@@ -121,7 +144,7 @@ Ni el SVSH ni feria-vivienda tienen aprobación o rechazo **por documento**.
   "postulacion": { "modalidad": "1" },
   "validacion": null,
   "documentos": [
-    { "id_documento": "uuid", "tipo": "identidad", "persona": "1144555666", "nombre": "cedula.pdf", "mime": "application/pdf", "bytes": 120034, "sha256": "…", "expedido_en": null, "recibido_en": "2026-11-20T10:00:00-05:00", "actor": "ciudadano", "origen": "publico", "retirado_en": null, "key": "postulaciones/{id}/documentos/{uuid}.pdf" }
+    { "id_documento": "uuid", "tipo": "cedula_titular", "nombre": "cedula.pdf", "mime": "application/pdf", "bytes": 120034, "sha256": "…", "expedido_en": null, "recibido_en": "2026-11-20T10:00:00-05:00", "actor": "ciudadano", "origen": "publico", "retirado_en": null, "key": "postulaciones/{id}/documentos/{uuid}.pdf" }
   ]
 }
 ```

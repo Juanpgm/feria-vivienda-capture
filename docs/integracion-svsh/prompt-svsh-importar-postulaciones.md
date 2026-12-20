@@ -34,7 +34,7 @@ No las resuelvas por tu cuenta; son de negocio y cada una cambia el resultado:
 - **Tipo de documento del titular.** Allá es cédula de ciudadanía o de extranjería; aquí CC o ME.
 - **Sexo.** Allá se pregunta identidad de género; aquí sexo.
 - **Las 13 condiciones.** Allá hay una lista de 24 condiciones de selección múltiple. Necesito la tabla que dice qué condiciones de allá responden cada pregunta de aquí, y qué pasa con las preguntas que ninguna responde.
-- **Códigos `tipo` de los documentos.** Los de feria-vivienda son provisionales. Compáralos con `requirements.py` y dime cuáles hay que cambiar allá; la corrección se hace en ese repositorio, no con una tabla de traducción aquí.
+- **Tipos de documento.** El `tipo` de cada documento exportado es el `tipo_documento` de `requirements.py` (incluida la llave del integrante en `cedula_miembro_<llave>`). Recalcula la lista de requisitos aquí con esos documentos; no importes los códigos de requisito de allá, porque `vinculo_conyugal` no existe aquí. Avísame si algún `tipo` exportado no corresponde a ninguna opción de `requirements_for` para ese hogar.
 - **Límites.** Allá el hogar tiene máximo 10 integrantes y una persona solo puede estar en una postulación; aquí son 30 y hasta 5 postulaciones por ciudadano. Confirma que lo importado no choca con ninguna regla de aquí.
 
 ## Restricciones

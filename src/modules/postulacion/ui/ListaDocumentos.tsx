@@ -1,6 +1,7 @@
 "use client";
 
 // Checklist of the documents a postulación must attach (Resolución 386), grouped by person, with the upload.
+// A requirement is met by any of its options: when it has several, the person says which document they are sending.
 // Staff use it with their session (they also see, open and withdraw files); the citizen uses it right after applying,
 // with the permission of that one postulación (`carga`), and only sees the state of each requirement.
 import { useCallback, useEffect, useState } from "react";
@@ -10,7 +11,7 @@ import { controlClass } from "@/shared/ui/Field";
 import { EXTENSIONES, MAX_BYTES } from "../domain/documento";
 import type { EstadoRequisito, ItemChequeo } from "../domain/requisitos";
 
-type Documento = { id_documento: string; tipo: string; persona: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean };
+type Documento = { id_documento: string; tipo: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean };
 type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean };
 
 const ESTADOS: Record<EstadoRequisito, { texto: string; clase: string }> = {
@@ -19,14 +20,16 @@ const ESTADOS: Record<EstadoRequisito, { texto: string; clase: string }> = {
   sin_fecha: { texto: "Falta la fecha de expedición", clase: "bg-warning-bg text-warning-text" },
   vencido: { texto: "Fecha vencida", clase: "bg-danger text-bg" },
 };
+/** Heading of a group: the household, the applicant, or a member (their name is already in each requirement). */
+const titulo = (persona: string, suyos: ItemChequeo[]) => (persona === "hogar" ? "Hogar" : `${suyos.some((q) => q.codigo.endsWith("_titular")) ? "Titular" : "Integrante"} · ${persona}`);
 const TIPOS_ACEPTADOS = Object.keys(EXTENSIONES).join(",");
-const clave = (q: { tipo: string; persona: string }) => `${q.tipo}:${q.persona}`;
 
 export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
   const [datos, setDatos] = useState<Chequeo | null>(null);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState("");
   const [fechas, setFechas] = useState<Record<string, string>>({});
+  const [elegidas, setElegidas] = useState<Record<string, string>>({});
   const [avisos, setAvisos] = useState<Record<string, string>>({});
 
   const pedir = useCallback(
@@ -41,16 +44,19 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
   const cargar = useCallback(() => pedir("requisitos").then(setDatos, (e: Error) => setError(e.message)), [pedir]);
   useEffect(() => void cargar(), [cargar]);
 
+  const opcionDe = (q: ItemChequeo) => q.opciones.find((o) => o.tipo === elegidas[q.codigo]) ?? q.opciones[0];
+
   async function subir(q: ItemChequeo, archivo: File) {
-    const k = clave(q);
+    const k = q.codigo;
+    const opcion = opcionDe(q);
     const avisar = (m: string) => setAvisos((a) => ({ ...a, [k]: m }));
     if (!(archivo.type in EXTENSIONES)) return avisar("Solo se aceptan archivos PDF, JPG o PNG.");
     if (archivo.size > MAX_BYTES) return avisar("El archivo supera el máximo de 10 MB.");
-    if (q.plazo && !fechas[k]) return avisar("Escriba primero la fecha de expedición del documento.");
+    if (opcion.max_dias !== undefined && !fechas[k]) return avisar("Escriba primero la fecha de expedición del documento.");
     setOcupado(k);
     avisar("");
     try {
-      const p = await pedir("documentos", { method: "POST", body: JSON.stringify({ tipo: q.tipo, persona: q.persona, nombre: archivo.name.slice(0, 255), mime: archivo.type, bytes: archivo.size, expedido_en: fechas[k] ?? "" }) });
+      const p = await pedir("documentos", { method: "POST", body: JSON.stringify({ tipo: opcion.tipo, nombre: archivo.name.slice(0, 255), mime: archivo.type, bytes: archivo.size, expedido_en: fechas[k] ?? "" }) });
       // Create-only upload: 412 means an earlier attempt already stored this file.
       const r = await fetch(p.url, { method: "PUT", headers: p.headers, body: archivo }).catch(() => null);
       if (!r?.ok && r?.status !== 412) throw new Error("No se pudo enviar el archivo. Revise la conexión e intente de nuevo.");
@@ -106,12 +112,13 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       {personas.map((persona) => {
         const suyos = datos.requisitos.filter((q) => q.persona === persona);
         return (
-          <section key={persona} aria-label={persona === "hogar" ? "Documentos del hogar" : `Documentos de ${suyos[0].nombre_persona ?? persona}`} className="rounded-lg border border-border">
-            <h3 className="border-b border-border bg-surface px-4 py-2 font-bold">{persona === "hogar" ? "Hogar" : `${suyos[0].nombre_persona ?? "Persona"} · ${persona}`}</h3>
+          <section key={persona} aria-label={titulo(persona, suyos)} className="rounded-lg border border-border">
+            <h3 className="border-b border-border bg-surface px-4 py-2 font-bold">{titulo(persona, suyos)}</h3>
             <ul className="divide-y divide-border">
               {suyos.map((q) => {
-                const k = clave(q);
-                const docs = (datos.documentos ?? []).filter((d) => d.tipo === q.tipo && d.persona === q.persona);
+                const k = q.codigo;
+                const opcion = opcionDe(q);
+                const docs = (datos.documentos ?? []).filter((d) => q.opciones.some((o) => o.tipo === d.tipo));
                 return (
                   <li key={k} className="flex flex-col gap-2 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -123,6 +130,7 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
                     {docs.map((d) => (
                       <div key={d.id_documento} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                         <span className="break-all">{d.nombre}</span>
+                        {q.opciones.length > 1 && <span className="text-muted">{q.opciones.find((o) => o.tipo === d.tipo)?.etiqueta}</span>}
                         <span className="text-muted">Recibido {fechaHoraBogota(d.recibido_en)}{d.expedido_en ? ` · Expedido ${d.expedido_en}` : ""}</span>
                         {d.fuera_de_termino && <span className="font-semibold text-warning-text">Fuera de término</span>}
                         <button type="button" onClick={() => void ver(d)} className="min-h-11 font-semibold text-primary underline underline-offset-2">Ver</button>
@@ -133,11 +141,21 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
                     ))}
                     {datos.editable && (
                       <div className="flex flex-wrap items-end gap-3">
-                        {q.plazo && (
+                        {q.opciones.length > 1 && (
+                          <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold">
+                            Documento que adjunta
+                            <select value={opcion.tipo} onChange={(e) => setElegidas((a) => ({ ...a, [k]: e.target.value }))} className={`${controlClass} max-w-full`}>
+                              {q.opciones.map((o) => (
+                                <option key={o.tipo} value={o.tipo}>{o.etiqueta}</option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        {opcion.max_dias !== undefined && (
                           <label className="flex flex-col gap-1 text-sm font-semibold">
                             Fecha de expedición
                             <input type="date" max={hoy} value={fechas[k] ?? ""} onChange={(e) => setFechas((f) => ({ ...f, [k]: e.target.value }))} className={`${controlClass} sm:w-48`} />
-                            <span className="font-normal text-muted">Máximo {q.plazo.dias} días antes de {q.plazo.desde === "apertura" ? "la apertura de la convocatoria" : "la postulación"}.</span>
+                            <span className="font-normal text-muted">Máximo {opcion.max_dias} días antes de {opcion.referencia === "apertura" ? "la apertura de la convocatoria" : "la postulación"}.</span>
                           </label>
                         )}
                         <label className="flex flex-col gap-1 text-sm font-semibold">

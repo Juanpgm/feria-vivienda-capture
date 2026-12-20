@@ -36,7 +36,7 @@ export async function fijarConvocatoria(c: Convocatoria | null, actor: Actor) {
 // ---- documents ----
 export type DocumentoVista = DocumentoVigente & { id_documento: string; nombre: string; mime: string; bytes: number; sha256: string; actor: string; origen: string; fuera_de_termino: boolean };
 
-type Guardado = { tipo: string; persona: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null; creado_ms?: number; rechazado?: boolean };
+type Guardado = { tipo: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null; creado_ms?: number; rechazado?: boolean };
 
 async function guardados(ref: DocumentReference) {
   return (await ref.collection("documentos").get()).docs.map((s) => ({ id: s.id, ...(s.data() as Guardado) }));
@@ -60,7 +60,7 @@ export async function chequeo(id: string) {
   if (!d) throw new PostulacionError(404, "Postulación no encontrada");
   const docs = vigentes(todos);
   const documentos: DocumentoVista[] = docs.map((x) => ({
-    id_documento: x.id, tipo: x.tipo, persona: x.persona, nombre: x.nombre, mime: x.mime, bytes: x.bytes, sha256: String(x.sha256), expedido_en: x.expedido_en,
+    id_documento: x.id, tipo: x.tipo, nombre: x.nombre, mime: x.mime, bytes: x.bytes, sha256: String(x.sha256), expedido_en: x.expedido_en,
     recibido_en: String(x.recibido_en), actor: x.actor, origen: x.origen, fuera_de_termino: !!c && fueraDeTermino(String(x.recibido_en), c.cierre),
   }));
   return {
@@ -91,8 +91,8 @@ export async function recalcularFaltantes(id: string) {
 export async function prepararDocumento(id: string, meta: MetaDocumento, actor: Actor | null, ahora = Date.now()) {
   const { ref, d } = await abierta(id);
   const [todos, c] = await Promise.all([guardados(ref), convocatoriaActual()]);
-  // Only documents this postulación is asked for, and only for its own people.
-  const pedido = listaDeChequeo(d as never, [], c, String(d.fecha_bogota)).some((q) => q.tipo === meta.tipo && q.persona === meta.persona);
+  // Only document types this postulación is asked for (the type names the person, so only its own people).
+  const pedido = listaDeChequeo(d as never, [], c, String(d.fecha_bogota)).some((q) => q.opciones.some((o) => o.tipo === meta.tipo));
   if (!pedido) throw new DocumentoError(422, "Este documento no hace parte de los requisitos de la postulación");
   // The cap counts live documents, plus uploads still in flight: a prepared record holds a slot only while its upload
   // link lives, so abandoned or failed uploads free themselves and can never lock the postulación.
@@ -133,7 +133,7 @@ export async function confirmarDocumento(id: string, idDocumento: string, actor:
     }
     const recibido = isoBogota();
     await refDoc.update({ confirmado: true, sha256: createHash("sha256").update(datos).digest("hex"), recibido_en: recibido, recibido_ts: FieldValue.serverTimestamp() });
-    await ref.collection("historial").add({ tipo: "documento", accion: "subir", documento_tipo: g.tipo, persona: g.persona, por_uid: actor?.uid ?? null, por_nombre: actor?.correo ?? "Ciudadano (formulario público)", en: FieldValue.serverTimestamp() });
+    await ref.collection("historial").add({ tipo: "documento", accion: "subir", documento_tipo: g.tipo, por_uid: actor?.uid ?? null, por_nombre: actor?.correo ?? "Ciudadano (formulario público)", en: FieldValue.serverTimestamp() });
   }
   return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
 }
@@ -146,7 +146,7 @@ export async function retirarDocumento(id: string, idDocumento: string, actor: A
   if (!g || !g.confirmado) throw new PostulacionError(404, "Documento no encontrado");
   if (!g.retirado_en) {
     await refDoc.update({ retirado_en: isoBogota(), retirado_por: actor.correo });
-    await ref.collection("historial").add({ tipo: "documento", accion: "retirar", documento_tipo: g.tipo, persona: g.persona, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
+    await ref.collection("historial").add({ tipo: "documento", accion: "retirar", documento_tipo: g.tipo, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
   }
   return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
 }
