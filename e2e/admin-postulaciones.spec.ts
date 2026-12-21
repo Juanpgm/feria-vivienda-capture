@@ -71,7 +71,8 @@ test("a staff member creates an incomplete postulación: it cannot be validated 
   await expect(page.getByText("Sin validar", ex)).toBeVisible();
   await expect(page.getByRole("heading", { name: /Faltan \d+ dato\(s\) obligatorios para validar/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Validar registro" })).toBeDisabled();
-  // Both photos are served to the official.
+  // Both photos are served to the official, under the documents tab.
+  await page.getByRole("tab", { name: "Documentos aportados", exact: true }).click();
   for (const alt of ["Frente del documento de identidad", "Reverso del documento de identidad"])
     await expect.poll(() => page.getByRole("img", { name: alt }).evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 30_000 }).toBeGreaterThan(0);
 });

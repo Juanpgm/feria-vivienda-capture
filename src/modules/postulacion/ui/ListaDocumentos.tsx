@@ -5,8 +5,9 @@
 // Staff use it with their session (they also see, open and withdraw files); the citizen uses it right after applying,
 // with the permission of that one postulación (`carga`), and only sees the state of each requirement.
 import { useCallback, useEffect, useState } from "react";
-import { fechaBogota, fechaHoraBogota } from "@/shared/tiempo";
+import { fechaBogota } from "@/shared/tiempo";
 import { Button } from "@/shared/ui/Button";
+import { IconoCerrar, IconoCheck } from "@/shared/ui/Iconos";
 import { controlClass } from "@/shared/ui/Field";
 import { EXTENSIONES, MAX_BYTES } from "../domain/documento";
 import type { EstadoRequisito, ItemChequeo } from "../domain/requisitos";
@@ -14,11 +15,11 @@ import type { EstadoRequisito, ItemChequeo } from "../domain/requisitos";
 type Documento = { id_documento: string; tipo: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean };
 type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string; exigir_documentos?: boolean } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean };
 
-const ESTADOS: Record<EstadoRequisito, { texto: string; clase: string }> = {
-  adjunto: { texto: "Adjunto", clase: "bg-success text-bg" },
-  pendiente: { texto: "Pendiente", clase: "bg-warning-bg text-warning-text" },
-  sin_fecha: { texto: "Falta la fecha de expedición", clase: "bg-warning-bg text-warning-text" },
-  vencido: { texto: "Fecha vencida", clase: "bg-danger text-bg" },
+const ESTADOS: Record<EstadoRequisito, { texto: string }> = {
+  adjunto: { texto: "Adjunto" },
+  pendiente: { texto: "Pendiente" },
+  sin_fecha: { texto: "Falta la fecha de expedición" },
+  vencido: { texto: "Fecha vencida" },
 };
 /** Heading of a group: the household, the applicant, or a member (their name is already in each requirement). */
 const titulo = (persona: string, suyos: ItemChequeo[]) => (persona === "hogar" ? "Hogar" : `${suyos.some((q) => q.codigo.endsWith("_titular")) ? "Titular" : "Integrante"} · ${persona}`);
@@ -116,35 +117,55 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       {personas.map((persona) => {
         const suyos = datos.requisitos.filter((q) => q.persona === persona);
         return (
-          <section key={persona} aria-label={titulo(persona, suyos)} className="rounded-lg border border-border">
-            <h3 className="border-b border-border bg-surface px-4 py-2 font-bold">{titulo(persona, suyos)}</h3>
-            <ul className="divide-y divide-border">
+          <section key={persona} aria-label={titulo(persona, suyos)} className="flex flex-col gap-1.5">
+            <h3 className="text-sm font-semibold text-muted">{titulo(persona, suyos)}</h3>
+            <ul className="divide-y divide-border rounded-lg border border-border px-4">
               {suyos.map((q) => {
                 const k = q.codigo;
                 const opcion = opcionDe(q);
                 const docs = (datos.documentos ?? []).filter((d) => q.opciones.some((o) => o.tipo === d.tipo));
+                const pide = (q.opciones.length > 1 ? 1 : 0) + (conPlazos && opcion.max_dias !== undefined ? 1 : 0);
                 return (
-                  <li key={k} className="flex flex-col gap-2 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold">
-                        {q.etiqueta} {!q.obligatorio && <span className="font-normal text-muted">(opcional)</span>}
-                      </span>
-                      <span className={`rounded-full px-3 py-0.5 text-sm font-bold ${ESTADOS[q.estado].clase}`}>{ESTADOS[q.estado].texto}</span>
-                    </div>
-                    {docs.map((d) => (
-                      <div key={d.id_documento} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                        <span className="break-all">{d.nombre}</span>
-                        {q.opciones.length > 1 && <span className="text-muted">{q.opciones.find((o) => o.tipo === d.tipo)?.etiqueta}</span>}
-                        <span className="text-muted">Recibido {fechaHoraBogota(d.recibido_en)}{d.expedido_en ? ` · Expedido ${d.expedido_en}` : ""}</span>
-                        {d.fuera_de_termino && <span className="font-semibold text-warning-text">Fuera de término</span>}
-                        <button type="button" onClick={() => void ver(d)} className="min-h-11 font-semibold text-primary underline underline-offset-2">Ver</button>
-                        {datos.editable && (
-                          <button type="button" disabled={ocupado === d.id_documento} onClick={() => void retirar(d)} className="min-h-11 font-semibold text-danger underline underline-offset-2 disabled:opacity-50">Retirar</button>
-                        )}
+                  <li key={k} className="flex flex-col gap-2 py-3">
+                    <div className="flex items-start gap-3">
+                      <IconoEstado estado={q.estado} />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium leading-snug">
+                          {q.etiqueta} {!q.obligatorio && <span className="font-normal text-muted">(opcional)</span>}
+                        </p>
+                        {(q.estado === "sin_fecha" || q.estado === "vencido") && <p className="text-sm font-medium text-danger">{ESTADOS[q.estado].texto}</p>}
+                        {docs.map((d) => (
+                          <div key={d.id_documento} className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                            <span className="break-all">{d.nombre}</span>
+                            {q.opciones.length > 1 && <span>{q.opciones.find((o) => o.tipo === d.tipo)?.etiqueta}</span>}
+                            {d.expedido_en && <span>Expedido {d.expedido_en}</span>}
+                            {d.fuera_de_termino && <span className="font-semibold text-warning-text">Fuera de término</span>}
+                            <button type="button" onClick={() => void ver(d)} className="min-h-9 font-semibold text-primary underline underline-offset-2">Ver</button>
+                            {datos.editable && (
+                              <button type="button" disabled={ocupado === d.id_documento} onClick={() => void retirar(d)} className="min-h-9 font-semibold text-danger underline underline-offset-2 disabled:opacity-50">Retirar</button>
+                            )}
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                    {datos.editable && (
-                      <div className="flex flex-wrap items-end gap-3">
+                      {datos.editable && (
+                        <label className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center rounded-lg px-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-primary ${q.estado === "adjunto" ? "text-muted hover:text-text" : "border border-border hover:bg-surface"} ${ocupado ? "opacity-50" : ""}`}>
+                          {ocupado === k ? "Enviando…" : q.estado === "adjunto" ? "Agregar otro" : "Adjuntar"}
+                          <input
+                            type="file"
+                            accept={TIPOS_ACEPTADOS}
+                            disabled={!!ocupado}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              if (f) void subir(q, f);
+                            }}
+                            className="sr-only"
+                          />
+                        </label>
+                      )}
+                    </div>
+                    {datos.editable && pide > 0 && (
+                      <div className="flex flex-wrap items-end gap-3 pl-9">
                         {q.opciones.length > 1 && (
                           <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold">
                             Documento que adjunta
@@ -162,24 +183,9 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
                             <span className="font-normal text-muted">Máximo {opcion.max_dias} días antes de {opcion.referencia === "apertura" ? "la apertura de la convocatoria" : "la postulación"}.</span>
                           </label>
                         )}
-                        <label className="flex flex-col gap-1 text-sm font-semibold">
-                          {q.estado === "pendiente" ? "Adjuntar archivo" : "Adjuntar otro archivo"}
-                          <input
-                            type="file"
-                            accept={TIPOS_ACEPTADOS}
-                            disabled={!!ocupado}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              e.target.value = "";
-                              if (f) void subir(q, f);
-                            }}
-                            className="min-h-11 max-w-full text-sm font-normal file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-border file:bg-bg file:px-4 file:font-semibold"
-                          />
-                        </label>
-                        {ocupado === k && <span role="status" className="text-sm text-muted">Enviando…</span>}
                       </div>
                     )}
-                    {avisos[k] && <p role="alert" className="text-sm font-medium text-danger">{avisos[k]}</p>}
+                    {avisos[k] && <p role="alert" className="pl-9 text-sm font-medium text-danger">{avisos[k]}</p>}
                   </li>
                 );
               })}
@@ -189,5 +195,15 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       })}
       {carga && <Button variant="secondary" onClick={() => void cargar()} className="self-start">Actualizar lista</Button>}
     </div>
+  );
+}
+
+/** Green check when the requirement is met, red cross when it is not: the icon is named by the state, for screen readers. */
+function IconoEstado({ estado }: { estado: EstadoRequisito }) {
+  const ok = estado === "adjunto";
+  return (
+    <span role="img" aria-label={ESTADOS[estado].texto} className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${ok ? "bg-success/15 text-success" : "bg-danger/15 text-danger"}`}>
+      {ok ? <IconoCheck className="size-3.5" /> : <IconoCerrar className="size-3.5" />}
+    </span>
   );
 }

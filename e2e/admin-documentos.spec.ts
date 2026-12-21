@@ -37,7 +37,10 @@ async function pdf(texto: string) {
 }
 const fila = (page: Page, etiqueta: string | RegExp) => page.locator("li").filter({ has: page.locator('input[type="file"]') }).filter({ hasText: etiqueta });
 const adjuntar = async (f: Locator, nombre: string) => f.locator('input[type="file"]').setInputFiles(await pdf(nombre));
-const estado = (f: Locator, texto: string) => expect(f.getByText(texto, ex)).toBeVisible({ timeout: 40_000 });
+// The state of a requirement is its icon (green check, red cross), named by the state.
+const estado = (f: Locator, texto: string) => expect(f.getByRole("img", { name: texto, ...ex })).toBeVisible({ timeout: 40_000 });
+const pestana = (page: Page, nombre: "Datos del postulante" | "Documentos aportados") => page.getByRole("tab", { name: nombre, ...ex });
+const abrirDocumentos = (page: Page) => pestana(page, "Documentos aportados").click();
 
 test("an admin sets the convocatoria that asks for documents", async ({ page }) => {
   await page.goto("/admin/postulaciones");
@@ -86,7 +89,8 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await page.waitForURL(/\/postulaciones\/[0-9a-f-]{36}$/);
   detalle = new URL(page.url()).pathname;
   id = detalle.split("/").pop()!;
-  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  await expect(pestana(page, "Datos del postulante")).toHaveAttribute("aria-selected", "true");
+  await abrirDocumentos(page);
   const esperados: (string | RegExp)[] = [
     "Cédula de ciudadanía del titular", /Tarjeta de identidad de /, /Declaración juramentada de ingresos de titular/,
     "Propiedad o posesión del inmueble afectado por el sismo", "Afectación de la vivienda por el sismo del 10 de agosto de 2026", "Recursos para la adquisición de la vivienda",
@@ -97,13 +101,20 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await expect(page.locator("li").filter({ has: page.locator('input[type="file"]') })).toHaveCount(esperados.length);
   // Nothing nobody declared: no spouse, no Sisbén, no other condition.
   for (const ausente of [/matrimonio/i, /Sisbén IV/, /Certificado de víctima/]) await expect(fila(page, ausente)).toHaveCount(0);
-  // The missing documents block the validation.
+  // The missing documents block the validation; their links live in the data tab.
+  await pestana(page, "Datos del postulante").click();
   await expect(page.getByRole("link", { name: "Completar: Documento: Cédula de ciudadanía del titular" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Validar registro" })).toBeDisabled();
+  // The link of a missing document opens the documents tab; the arrow keys move between the two tabs.
+  await page.getByRole("link", { name: "Completar: Documento: Cédula de ciudadanía del titular" }).click();
+  await expect(pestana(page, "Documentos aportados")).toHaveAttribute("aria-selected", "true");
+  await pestana(page, "Documentos aportados").press("ArrowLeft");
+  await expect(pestana(page, "Datos del postulante")).toHaveAttribute("aria-selected", "true");
 });
 
 test("a file goes to S3 from the browser and the requirement becomes attached; staff can open it", async ({ page }) => {
   await page.goto(detalle);
+  await abrirDocumentos(page);
   const cedula = fila(page, "Cédula de ciudadanía del titular");
   await adjuntar(cedula, "cedula-titular");
   await estado(cedula, "Adjunto");
@@ -120,15 +131,17 @@ test("a file goes to S3 from the browser and the requirement becomes attached; s
 
 test("a file whose content is not what it says is refused and does not count", async ({ page }) => {
   await page.goto(detalle);
+  await abrirDocumentos(page);
   const dano = fila(page, "Afectación de la vivienda por el sismo");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
   await dano.locator('input[type="file"]').setInputFiles({ name: "prueba-e2e-falso.pdf", mimeType: "application/pdf", buffer: png });
   await expect(dano.getByRole("alert")).toBeVisible({ timeout: 40_000 });
-  await expect(dano.getByText("Pendiente", ex)).toBeVisible();
+  await estado(dano, "Pendiente");
 });
 
 test("a document with a deadline needs its issue date: expired, then valid", async ({ page }) => {
   await page.goto(detalle);
+  await abrirDocumentos(page);
   const vecindad = fila(page, "Certificado de vecindad con el tiempo de residencia en Cali");
   await adjuntar(vecindad, "vecindad-sin-fecha");
   await expect(vecindad.getByRole("alert")).toHaveText("Escriba primero la fecha de expedición del documento.");
@@ -142,6 +155,7 @@ test("a document with a deadline needs its issue date: expired, then valid", asy
 
 test("an alternative document meets the requirement; withdrawing a document reopens it", async ({ page }) => {
   await page.goto(detalle);
+  await abrirDocumentos(page);
   const propiedad = fila(page, "Propiedad o posesión del inmueble afectado por el sismo");
   await propiedad.getByLabel("Documento que adjunta").selectOption("prueba_posesion");
   await adjuntar(propiedad, "posesion");
@@ -155,7 +169,8 @@ test("an alternative document meets the requirement; withdrawing a document reop
 test("with every document attached nothing about documents blocks the validation", async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto(detalle);
-  const pendientes = page.locator("li").filter({ has: page.locator('input[type="file"]') }).filter({ has: page.getByText("Pendiente", ex) });
+  await abrirDocumentos(page);
+  const pendientes = page.locator("li").filter({ has: page.locator('input[type="file"]') }).filter({ has: page.getByRole("img", { name: "Pendiente", ...ex }) });
   await expect(pendientes.first()).toBeVisible({ timeout: 20_000 });
   for (let quedan = await pendientes.count(); quedan > 0; quedan--) {
     const f = pendientes.first();
@@ -166,7 +181,7 @@ test("with every document attached nothing about documents blocks the validation
   }
   await expect(page.getByText("Todos los documentos obligatorios están adjuntos.", ex)).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  await expect(pestana(page, "Documentos aportados")).toBeVisible();
   await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
 });
 
@@ -178,12 +193,13 @@ test("with the demand turned off, a missing document is shown but no longer bloc
   await expect(page.getByText("Convocatoria guardada.", ex)).toBeVisible({ timeout: 20_000 });
 
   await page.goto(detalle);
+  await abrirDocumentos(page);
   const cedula = fila(page, "Cédula de ciudadanía del titular");
   await cedula.getByRole("button", { name: "Retirar" }).click();
   await estado(cedula, "Pendiente");
   await expect(page.getByText("Por ahora no impiden validar la postulación.", { exact: false })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  await expect(pestana(page, "Documentos aportados")).toBeVisible();
   await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
 });
 
@@ -194,7 +210,7 @@ test("with no convocatoria at all the documents are still offered, optional and 
   await expect(page.getByText("Convocatoria retirada: no se exigen documentos.", ex)).toBeVisible({ timeout: 20_000 });
 
   await page.goto(detalle);
-  await expect(page.getByRole("heading", { name: "Documentos exigidos" })).toBeVisible();
+  await abrirDocumentos(page);
   const propiedad = fila(page, "Propiedad o posesión del inmueble afectado por el sismo");
   await expect(propiedad).toHaveCount(1);
   // No opening or closing to measure against: no issue date asked, even for a document with a deadline.

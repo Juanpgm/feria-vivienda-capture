@@ -12,6 +12,7 @@ import type { PostulacionVista } from "../server/postulaciones.repo";
 import { BotonBorrar } from "./BotonBorrar";
 import { BotonValidar } from "./BotonValidar";
 import { ListaDocumentos } from "./ListaDocumentos";
+import { PestanasDetalle } from "./PestanasDetalle";
 import { QrPostulacion } from "./QrPostulacion";
 
 type Fila = [string, unknown];
@@ -88,130 +89,136 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
         </div>
       </header>
 
-      <QrPostulacion id={p.id} radicado={p.radicado} />
+      <PestanasDetalle
+        datos={
+          <>
+            <QrPostulacion id={p.id} radicado={p.radicado} />
 
-      {p.faltantes.length > 0 ? (
-        <section aria-labelledby="faltantes" className="rounded-lg border-2 border-warning-text bg-warning-bg p-4 text-warning-text">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="faltantes" className="font-bold">Faltan {p.faltantes.length} dato(s) obligatorios para validar</h2>
-            {p.estado === "sin_validar" && (
-              <Link href={completar(p.faltantes[0].ruta)} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">
-                Subsanar datos faltantes
-              </Link>
-            )}
-          </div>
-          <ul className="mt-3 flex flex-col divide-y divide-warning-text/20">
-            {p.faltantes.map((f) => (
-              <li key={f.ruta} className="flex items-center justify-between gap-3 py-1.5">
-                <span>{f.etiqueta}</span>
-                {p.estado === "sin_validar" && (
-                  <Link href={completar(f.ruta)} className="shrink-0 font-semibold underline underline-offset-2" aria-label={`Completar: ${f.etiqueta}`}>
-                    Completar
-                  </Link>
+              {p.faltantes.length > 0 ? (
+                <section aria-labelledby="faltantes" className="rounded-lg border-2 border-warning-text bg-warning-bg p-4 text-warning-text">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="faltantes" className="font-bold">Faltan {p.faltantes.length} dato(s) obligatorios para validar</h2>
+                    {p.estado === "sin_validar" && (
+                      <Link href={completar(p.faltantes[0].ruta)} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">
+                        Subsanar datos faltantes
+                      </Link>
+                    )}
+                  </div>
+                  <ul className="mt-3 flex flex-col divide-y divide-warning-text/20">
+                    {p.faltantes.map((f) => (
+                      <li key={f.ruta} className="flex items-center justify-between gap-3 py-1.5">
+                        <span>{f.etiqueta}</span>
+                        {p.estado === "sin_validar" && (
+                          <Link href={completar(f.ruta)} className="shrink-0 font-semibold underline underline-offset-2" aria-label={`Completar: ${f.etiqueta}`}>
+                            Completar
+                          </Link>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : (
+                <p role="status" className="rounded-lg border border-success p-3 font-semibold text-success">Todos los datos obligatorios están completos.</p>
+              )}
+
+              <Tabla
+                id="sec-solicitante"
+                titulo="1. Datos del solicitante (jefe del hogar)"
+                filas={[
+                  ["Nombre completo", s.nombre_completo], ["Lugar de expedición", s.lugar_expedicion_nombre], ["Fecha de expedición", s.fecha_expedicion],
+                  ["Fecha de nacimiento", s.fecha_nacimiento], ["Lugar de nacimiento", s.lugar_nacimiento_nombre], ["Género", s.genero === "otro" ? `Otro: ${texto(s.genero_otro)}` : de(GENEROS_SOLICITANTE, s.genero)],
+                  ["Ocupación", de(OCUPACIONES_SOLICITANTE, s.ocupacion)], ["Ingreso mensual", dinero(s.ingreso_mensual)],
+                  ...(s.ocupacion === "empleado" ? ([["Empresa", s.empresa], ["Teléfono empresa", s.telefono_empresa]] as Fila[]) : []),
+                  ["Dirección", s.direccion], ["Dirección catastral", s.direccion_catastral ?? s.direccion_norm], ["Comuna / corregimiento", s.nombre_division], ["Barrio / vereda", s.nombre_barrio_vereda],
+                  ["Estrato", s.estrato],
+                  ["Coordenadas", s.latitud !== null && s.longitud !== null ? `${s.latitud}, ${s.longitud}` : null], ["Residencia en Cali (años)", s.anios_residencia], ["Teléfono", s.telefono], ["Correo", s.correo],
+                  ["Notificación electrónica (Ley 1437)", s.notificacion_electronica], ["Caja de compensación", s.caja_compensacion === true ? `Sí: ${texto(s.caja_cual)}` : s.caja_compensacion],
+                  ["Sisbén", s.sisben === true ? `Sí: ${texto(s.sisben_grupo)}${texto(s.sisben_subgrupo)}` : s.sisben], ["Condición especial", condiciones],
+                ]}
+              />
+
+              <section aria-labelledby="sec-hogar" className="flex flex-col gap-2">
+                <h3 id="sec-hogar" className="text-lg font-bold text-primary-strong">2. Grupo familiar ({p.hogar.personas} personas)</h3>
+                {p.hogar.integrantes.length === 0 ? (
+                  <p className="rounded-lg border border-border p-4">El solicitante vive solo (no registró integrantes).</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border border-border">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-surface">
+                        <tr>{["Nombre", "Nacimiento", "Documento", "Parentesco", "Estado civil", "Ocupación", "Género", "Condición", "Ingresos"].map((h) => <th key={h} className="p-2">{h}</th>)}</tr>
+                      </thead>
+                      <tbody>
+                        {p.hogar.integrantes.map((m, i) => (
+                          <tr key={i} className="border-t border-border">
+                            <td className="p-2 font-medium">{m.nombres_apellidos}</td>
+                            <td className="p-2">{texto(m.fecha_nacimiento)}</td>
+                            <td className="p-2">{m.tipo_documento ? `${TIPOS_DOCUMENTO_INTEGRANTE[m.tipo_documento].split(" ")[0]} ${texto(m.numero_documento)}` : SIN}</td>
+                            <td className="p-2">{texto(de(PARENTESCOS, m.parentesco))}</td>
+                            <td className="p-2">{texto(de(ESTADOS_CIVILES, m.estado_civil))}</td>
+                            <td className="p-2">{texto(de(OCUPACIONES_INTEGRANTE, m.ocupacion))}</td>
+                            <td className="p-2">{texto(de(IDENTIDADES_GENERO, m.identidad_genero))}</td>
+                            <td className="p-2">{texto(m.condiciones_especiales.map((c) => de(CONDICIONES_ESPECIALES, c) as string))}</td>
+                            <td className="p-2 tabular-nums">{dinero(m.ingresos)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <p role="status" className="rounded-lg border border-success p-3 font-semibold text-success">Todos los datos obligatorios están completos.</p>
-      )}
+                <p className="font-semibold">Total ingresos del grupo familiar: {formatoCop(p.hogar.total_ingresos)} ({p.hogar.ingreso_en_smlmv} SMLMV)</p>
+              </section>
 
-      <section aria-labelledby="documentos" className="flex flex-col gap-3">
-        <h2 id="documentos" className="scroll-mt-4 text-lg font-bold text-primary-strong">Documentos exigidos</h2>
-        <ListaDocumentos id={p.id} />
-      </section>
+              <Tabla
+                id="sec-subsidio"
+                titulo="3. Modalidad del subsidio"
+                filas={[
+                  ["Modalidad", `${po.modalidad}. ${MODALIDADES[po.modalidad]}`],
+                  ...(po.obligacion
+                    ? ([
+                        ["Entidad acreedora", de(ENTIDADES_ACREEDORAS, po.obligacion.entidad_acreedora)], ["No. de obligación", po.obligacion.numero_obligacion],
+                        ["Programa o proyecto", po.obligacion.programa], ["Saldo adeudado", dinero(po.obligacion.saldo_adeudado)],
+                        ["Estado de la obligación", de(ESTADOS_OBLIGACION, po.obligacion.estado)], ["Autoriza giro al acreedor", po.obligacion.autoriza_giro],
+                      ] as Fila[])
+                    : []),
+                  ...(po.proyecto
+                    ? ([["Proyecto habitacional", po.proyecto.nombre], ["Constructora", po.proyecto.constructora], ["Tipo de proyecto", po.proyecto.tipo_vivienda ? String(po.proyecto.tipo_vivienda).toUpperCase() : null], ["Valor VIS", dinero(po.proyecto.valor_vis)], ["Valor VIP", dinero(po.proyecto.valor_vip)]] as Fila[])
+                    : []),
+                ]}
+              />
 
-      <section aria-labelledby="fotos" className="flex flex-col gap-2">
-        <h2 id="fotos" className="text-lg font-bold text-primary-strong">Documento de identidad</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {(["documento_frente", "documento_reverso"] as const).map((t) => (
-            <figure key={t} className="flex flex-col gap-1">
-              <a href={foto(t)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-border bg-surface">
-                {/* eslint-disable-next-line @next/next/no-img-element -- private, uncached image behind the session */}
-                <img src={foto(t)} alt={t === "documento_frente" ? "Frente del documento de identidad" : "Reverso del documento de identidad"} className="aspect-[1.586] w-full object-contain" />
-              </a>
-              <figcaption className="text-sm text-muted">{t === "documento_frente" ? "Frente" : "Reverso"} (clic para ampliar)</figcaption>
-            </figure>
-          ))}
-        </div>
-      </section>
+              <Tabla
+                id="sec-recursos"
+                titulo="5.1 Recursos para el cierre financiero"
+                filas={[
+                  ...po.fuentes.map((f): Fila => {
+                    const r = po.recursos[f as FuenteRecurso];
+                    return [FUENTES_RECURSOS[f as FuenteRecurso].etiqueta, `${dinero(r?.valor)} · ${texto(r?.entidad)}${r?.resolucion ? ` · ${r.resolucion}` : ""}`];
+                  }),
+                  ["Total aportes del hogar", dinero(po.total_aportes)],
+                ]}
+              />
+          </>
+        }
+        documentos={
+          <>
+            <ListaDocumentos id={p.id} />
 
-      <Tabla
-        id="sec-solicitante"
-        titulo="1. Datos del solicitante (jefe del hogar)"
-        filas={[
-          ["Nombre completo", s.nombre_completo], ["Lugar de expedición", s.lugar_expedicion_nombre], ["Fecha de expedición", s.fecha_expedicion],
-          ["Fecha de nacimiento", s.fecha_nacimiento], ["Lugar de nacimiento", s.lugar_nacimiento_nombre], ["Género", s.genero === "otro" ? `Otro: ${texto(s.genero_otro)}` : de(GENEROS_SOLICITANTE, s.genero)],
-          ["Ocupación", de(OCUPACIONES_SOLICITANTE, s.ocupacion)], ["Ingreso mensual", dinero(s.ingreso_mensual)],
-          ...(s.ocupacion === "empleado" ? ([["Empresa", s.empresa], ["Teléfono empresa", s.telefono_empresa]] as Fila[]) : []),
-          ["Dirección", s.direccion], ["Dirección catastral", s.direccion_catastral ?? s.direccion_norm], ["Comuna / corregimiento", s.nombre_division], ["Barrio / vereda", s.nombre_barrio_vereda],
-          ["Estrato", s.estrato],
-          ["Coordenadas", s.latitud !== null && s.longitud !== null ? `${s.latitud}, ${s.longitud}` : null], ["Residencia en Cali (años)", s.anios_residencia], ["Teléfono", s.telefono], ["Correo", s.correo],
-          ["Notificación electrónica (Ley 1437)", s.notificacion_electronica], ["Caja de compensación", s.caja_compensacion === true ? `Sí: ${texto(s.caja_cual)}` : s.caja_compensacion],
-          ["Sisbén", s.sisben === true ? `Sí: ${texto(s.sisben_grupo)}${texto(s.sisben_subgrupo)}` : s.sisben], ["Condición especial", condiciones],
-        ]}
-      />
-
-      <section aria-labelledby="sec-hogar" className="flex flex-col gap-2">
-        <h3 id="sec-hogar" className="text-lg font-bold text-primary-strong">2. Grupo familiar ({p.hogar.personas} personas)</h3>
-        {p.hogar.integrantes.length === 0 ? (
-          <p className="rounded-lg border border-border p-4">El solicitante vive solo (no registró integrantes).</p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface">
-                <tr>{["Nombre", "Nacimiento", "Documento", "Parentesco", "Estado civil", "Ocupación", "Género", "Condición", "Ingresos"].map((h) => <th key={h} className="p-2">{h}</th>)}</tr>
-              </thead>
-              <tbody>
-                {p.hogar.integrantes.map((m, i) => (
-                  <tr key={i} className="border-t border-border">
-                    <td className="p-2 font-medium">{m.nombres_apellidos}</td>
-                    <td className="p-2">{texto(m.fecha_nacimiento)}</td>
-                    <td className="p-2">{m.tipo_documento ? `${TIPOS_DOCUMENTO_INTEGRANTE[m.tipo_documento].split(" ")[0]} ${texto(m.numero_documento)}` : SIN}</td>
-                    <td className="p-2">{texto(de(PARENTESCOS, m.parentesco))}</td>
-                    <td className="p-2">{texto(de(ESTADOS_CIVILES, m.estado_civil))}</td>
-                    <td className="p-2">{texto(de(OCUPACIONES_INTEGRANTE, m.ocupacion))}</td>
-                    <td className="p-2">{texto(de(IDENTIDADES_GENERO, m.identidad_genero))}</td>
-                    <td className="p-2">{texto(m.condiciones_especiales.map((c) => de(CONDICIONES_ESPECIALES, c) as string))}</td>
-                    <td className="p-2 tabular-nums">{dinero(m.ingresos)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p className="font-semibold">Total ingresos del grupo familiar: {formatoCop(p.hogar.total_ingresos)} ({p.hogar.ingreso_en_smlmv} SMLMV)</p>
-      </section>
-
-      <Tabla
-        id="sec-subsidio"
-        titulo="3. Modalidad del subsidio"
-        filas={[
-          ["Modalidad", `${po.modalidad}. ${MODALIDADES[po.modalidad]}`],
-          ...(po.obligacion
-            ? ([
-                ["Entidad acreedora", de(ENTIDADES_ACREEDORAS, po.obligacion.entidad_acreedora)], ["No. de obligación", po.obligacion.numero_obligacion],
-                ["Programa o proyecto", po.obligacion.programa], ["Saldo adeudado", dinero(po.obligacion.saldo_adeudado)],
-                ["Estado de la obligación", de(ESTADOS_OBLIGACION, po.obligacion.estado)], ["Autoriza giro al acreedor", po.obligacion.autoriza_giro],
-              ] as Fila[])
-            : []),
-          ...(po.proyecto
-            ? ([["Proyecto habitacional", po.proyecto.nombre], ["Constructora", po.proyecto.constructora], ["Tipo de proyecto", po.proyecto.tipo_vivienda ? String(po.proyecto.tipo_vivienda).toUpperCase() : null], ["Valor VIS", dinero(po.proyecto.valor_vis)], ["Valor VIP", dinero(po.proyecto.valor_vip)]] as Fila[])
-            : []),
-        ]}
-      />
-
-      <Tabla
-        id="sec-recursos"
-        titulo="5.1 Recursos para el cierre financiero"
-        filas={[
-          ...po.fuentes.map((f): Fila => {
-            const r = po.recursos[f as FuenteRecurso];
-            return [FUENTES_RECURSOS[f as FuenteRecurso].etiqueta, `${dinero(r?.valor)} · ${texto(r?.entidad)}${r?.resolucion ? ` · ${r.resolucion}` : ""}`];
-          }),
-          ["Total aportes del hogar", dinero(po.total_aportes)],
-        ]}
+            <section aria-labelledby="fotos" className="flex flex-col gap-2">
+                <h2 id="fotos" className="text-lg font-bold text-primary-strong">Documento de identidad</h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(["documento_frente", "documento_reverso"] as const).map((t) => (
+                    <figure key={t} className="flex flex-col gap-1">
+                      <a href={foto(t)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-border bg-surface">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- private, uncached image behind the session */}
+                        <img src={foto(t)} alt={t === "documento_frente" ? "Frente del documento de identidad" : "Reverso del documento de identidad"} className="aspect-[1.586] w-full object-contain" />
+                      </a>
+                      <figcaption className="text-sm text-muted">{t === "documento_frente" ? "Frente" : "Reverso"} (clic para ampliar)</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </section>
+          </>
+        }
       />
 
       <section aria-labelledby="sec-validacion" className="flex flex-col gap-3">
