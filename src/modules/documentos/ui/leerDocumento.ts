@@ -1,3 +1,4 @@
+import type { Worker } from "tesseract.js";
 // Browser side of the document reading: both photos go through Tesseract on this device (nothing is sent anywhere) and
 // the text is handed to the pure interpreter. The engine, its worker and the Spanish data are served by this app from
 // /ocr (copied from tesseract.js, tesseract.js-core and @tesseract.js-data/spa), so the CSP needs no third party.
@@ -43,17 +44,32 @@ async function preparar(blob: Blob, [ancho, suavizado]: Pasada): Promise<HTMLCan
   }
 }
 
-/** Reads the document of the person whose number is `numero` from its two photos. Throws when the engine cannot run. */
-export async function leerDocumento(frente: Blob, reverso: Blob, numero: string): Promise<LecturaDocumento> {
-  const [{ createWorker }, municipios] = await Promise.all([import("tesseract.js"), import("@/shared/catalogo/municipios.json").then((m) => m.default)]);
-  // A worker file of this origin (not a blob: URL), so `script-src 'self'` covers it.
-  const worker = await createWorker("spa", 1, { workerPath: "/ocr/worker.min.js", corePath: "/ocr", langPath: "/ocr", workerBlobURL: false });
-  try {
-    const leer = async (foto: Blob, pasada: Pasada) => (await worker.recognize(await preparar(foto, pasada))).data.text;
+/** Longest the person waits for a reading before typing the data. */
+const LIMITE_MS = 45_000;
+
+/** Reads the document of the person whose number is `numero` from its two photos. Throws when the engine cannot run or takes too long. */
+export function leerDocumento(frente: Blob, reverso: Blob, numero: string): Promise<LecturaDocumento> {
+  let worker: Worker | undefined;
+  let vencida = false;
+  let reloj: ReturnType<typeof setTimeout>;
+  const limite = new Promise<never>((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new Error("timeout")), LIMITE_MS);
+  });
+  const lectura = (async () => {
+    const [{ createWorker }, municipios] = await Promise.all([import("tesseract.js"), import("@/shared/catalogo/municipios.json").then((m) => m.default)]);
+    // A worker file of this origin (not a blob: URL), so `script-src 'self'` covers it.
+    worker = await createWorker("spa", 1, { workerPath: "/ocr/worker.min.js", corePath: "/ocr", langPath: "/ocr", workerBlobURL: false });
+    if (vencida) void worker.terminate(); // it arrived after the limit: nobody else will stop it
+    const motor = worker;
+    const leer = async (foto: Blob, pasada: Pasada) => (await motor.recognize(await preparar(foto, pasada))).data.text;
     const frentes: string[] = [];
     for (const pasada of FRENTE) frentes.push(await leer(frente, pasada));
     return interpretarDocumento(frentes, await leer(reverso, REVERSO), numero, municipios);
-  } finally {
-    await worker.terminate();
-  }
+  })();
+  lectura.catch(() => undefined); // a reading abandoned at the limit may still fail later
+  return Promise.race([lectura, limite]).finally(() => {
+    vencida = true;
+    clearTimeout(reloj);
+    void worker?.terminate();
+  });
 }
