@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -20,6 +21,12 @@ import { post } from "./post";
 
 const ERRORES_FIREBASE: Record<string, string> = {
   "auth/invalid-credential": "Correo o contraseña incorrectos. Revise los datos e intente de nuevo.",
+  "auth/wrong-password": "Correo o contraseña incorrectos. Revise los datos e intente de nuevo.",
+  "auth/user-not-found": "Correo o contraseña incorrectos. Revise los datos e intente de nuevo.",
+  "auth/invalid-email": "Escriba un correo válido, por ejemplo nombre@correo.com.",
+  "auth/missing-email": "Escriba su correo.",
+  "auth/missing-password": "Escriba su contraseña.",
+  "auth/user-disabled": "Esta cuenta está desactivada. Comuníquese con un administrador.",
   "auth/email-already-in-use": "Ya existe una cuenta con este correo. Use Ingresar.",
   "auth/weak-password": "La contraseña debe tener al menos 8 caracteres.",
   "auth/too-many-requests": "Demasiados intentos. Espere unos minutos e intente de nuevo.",
@@ -27,6 +34,13 @@ const ERRORES_FIREBASE: Record<string, string> = {
   "auth/popup-closed-by-user": "Se cerró la ventana de Google antes de terminar. Intente de nuevo.",
   "auth/popup-blocked": "El navegador bloqueó la ventana de Google. Permita las ventanas emergentes e intente de nuevo.",
 };
+
+/** Our own errors carry a readable message; Firebase ones only a code (their text is in English and never shown). */
+const mensajeDe = (e: unknown) => {
+  const codigo = (e as { code?: string }).code;
+  return codigo ? (ERRORES_FIREBASE[codigo] ?? "No se pudo completar la operación. Intente de nuevo en un momento.") : (e as Error).message;
+};
+const sinCambios = () => () => undefined;
 
 const ERROR_DOMINIO = `El acceso con Google solo está disponible para cuentas @${ALLOWED_EMAIL_DOMAIN}. Use correo y contraseña si su correo es de otro dominio.`;
 
@@ -45,12 +59,19 @@ async function abrirSesion(user: User): Promise<"pendiente" | "aprobado" | "lect
 export function FormAuth({ modo }: { modo: "login" | "registro" }) {
   const router = useRouter();
   const [error, setError] = useState("");
-  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const [enviando, setOcupado] = useState(false);
+  const formulario = useRef<HTMLFormElement>(null);
+  // Until React takes over, submitting would be a native POST to a page (405, and the person is stuck). A disabled submit
+  // button stops the click and the Enter key alike; the typed values stay, the fields are not controlled.
+  const listo = useSyncExternalStore(sinCambios, () => true, () => false);
+  const ocupado = enviando || !listo;
   const registro = modo === "registro";
   const accion = registro ? "Crear cuenta" : "Ingresar";
 
   async function ejecutar(fn: () => Promise<User>) {
     setError("");
+    setAviso("");
     setOcupado(true);
     try {
       const estado = await abrirSesion(await fn());
@@ -58,7 +79,7 @@ export function FormAuth({ modo }: { modo: "login" | "registro" }) {
       router.replace(estado === "pendiente" ? "/pendiente" : "/");
     } catch (e) {
       await signOut(clienteAuth()).catch(() => undefined);
-      setError(ERRORES_FIREBASE[(e as { code?: string }).code ?? ""] ?? (e as Error).message);
+      setError(mensajeDe(e));
       setOcupado(false);
     }
   }
@@ -79,6 +100,27 @@ export function FormAuth({ modo }: { modo: "login" | "registro" }) {
     });
   }
 
+  /** The answer is the same whether the account exists or not. */
+  async function recuperar() {
+    const correo = String(new FormData(formulario.current!).get("correo")).trim().toLowerCase();
+    setError("");
+    setAviso("");
+    if (!correo) return setError("Escriba su correo y vuelva a pulsar «¿Olvidó su contraseña?».");
+    setOcupado(true);
+    try {
+      const auth = clienteAuth();
+      auth.languageCode = "es";
+      await sendPasswordResetEmail(auth, correo).catch((e) => {
+        if ((e as { code?: string }).code !== "auth/user-not-found") throw e;
+      });
+      setAviso("Si existe una cuenta con ese correo, le enviamos un enlace para crear una contraseña nueva. Revise también la carpeta de correo no deseado.");
+    } catch (e) {
+      setError(mensajeDe(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   function google() {
     void ejecutar(async () => {
       const proveedor = new GoogleAuthProvider();
@@ -93,7 +135,7 @@ export function FormAuth({ modo }: { modo: "login" | "registro" }) {
   return (
     <div className="flex flex-col gap-4">
       {/* method="post": if the JS has not loaded yet, a native submit must never put the credentials in the URL. */}
-      <form method="post" onSubmit={enviar} noValidate className="flex flex-col gap-4">
+      <form ref={formulario} method="post" onSubmit={enviar} noValidate className="flex flex-col gap-4">
         {registro && (
           <Field label="Nombre completo">
             {(a) => <TextInput {...a} name="nombre" autoComplete="name" required />}
@@ -117,9 +159,17 @@ export function FormAuth({ modo }: { modo: "login" | "registro" }) {
         <p role="alert" className="text-sm font-medium text-danger empty:hidden">
           {error}
         </p>
+        <p role="status" className="text-sm font-medium text-success empty:hidden">
+          {aviso}
+        </p>
         <Button type="submit" disabled={ocupado}>
           {accion}
         </Button>
+        {!registro && (
+          <button type="button" onClick={recuperar} disabled={ocupado} className="min-h-11 self-start font-semibold text-primary-strong underline disabled:opacity-50">
+            ¿Olvidó su contraseña?
+          </button>
+        )}
       </form>
       <Button variant="secondary" onClick={google} disabled={ocupado} aria-label={`${accion} con Google`}>
         {accion} con Google
