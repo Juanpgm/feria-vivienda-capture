@@ -95,7 +95,7 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await expect(pestana(page, "Datos del postulante")).toHaveAttribute("aria-selected", "true");
   await abrirDocumentos(page);
   const esperados: (string | RegExp)[] = [
-    "Cédula de ciudadanía del titular", /Tarjeta de identidad de /, /Declaración juramentada de ingresos de titular/,
+    "Documento de identificación del titular", /Tarjeta de identidad de /, /Declaración juramentada de ingresos de titular/,
     "Propiedad o posesión del inmueble afectado por el sismo", "Afectación de la vivienda por el sismo del 10 de agosto de 2026", "Recursos para la adquisición de la vivienda",
     "Certificado de vecindad con el tiempo de residencia en Cali", "Autorización de tratamiento de datos personales firmada por el jefe de hogar",
     "Certificado de servidor de la salud de titular", /Certificado de discapacidad de /,
@@ -104,12 +104,13 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await expect(page.locator("li").filter({ has: page.locator('input[type="file"]') })).toHaveCount(esperados.length);
   // Nothing nobody declared: no spouse, no Sisbén, no other condition.
   for (const ausente of [/matrimonio/i, /Sisbén IV/, /Certificado de víctima/]) await expect(fila(page, ausente)).toHaveCount(0);
-  // The missing documents block the validation; their links live in the data tab.
+  // The missing documents block the validation; the data tab only says how many and points to the documents tab.
   await pestana(page, "Datos del postulante").click();
-  await expect(page.getByRole("link", { name: "Completar: Documento: Cédula de ciudadanía del titular" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
+  await expect(page.getByText(/Faltan \d+ documento\(s\) obligatorios para validar/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Validar registro" })).toBeDisabled();
-  // The link of a missing document opens the documents tab; the arrow keys move between the two tabs.
-  await page.getByRole("link", { name: "Completar: Documento: Cédula de ciudadanía del titular" }).click();
+  // That link opens the documents tab; the arrow keys move between the two tabs.
+  await page.getByRole("link", { name: "Verlos en Documentos aportados" }).click();
   await expect(pestana(page, "Documentos aportados")).toHaveAttribute("aria-selected", "true");
   await pestana(page, "Documentos aportados").press("ArrowLeft");
   await expect(pestana(page, "Datos del postulante")).toHaveAttribute("aria-selected", "true");
@@ -118,7 +119,7 @@ test("the checklist adapts to the household: minimum documents plus the supports
 test("a file goes to S3 from the browser and the requirement becomes attached; staff can open it", async ({ page }) => {
   await page.goto(detalle);
   await abrirDocumentos(page);
-  const cedula = fila(page, "Cédula de ciudadanía del titular");
+  const cedula = fila(page, "Documento de identificación del titular");
   await adjuntar(cedula, "cedula-titular");
   await estado(cedula, "Adjunto");
   await expect(cedula.getByText("prueba-e2e-cedula-titular.pdf", ex)).toBeVisible();
@@ -135,9 +136,9 @@ test("a file goes to S3 from the browser and the requirement becomes attached; s
 test("an admin opens the document in a modal (no new tab), validates it, and rejects it only with a justification of 100 characters", async ({ page }) => {
   await page.goto(detalle);
   await abrirDocumentos(page);
-  const cedula = fila(page, "Cédula de ciudadanía del titular");
+  const cedula = fila(page, "Documento de identificación del titular");
   await cedula.getByRole("button", { name: "Ver", ...ex }).click();
-  const visor = page.getByRole("dialog", { name: "Cédula de ciudadanía del titular" });
+  const visor = page.getByRole("dialog", { name: "Documento de identificación del titular" });
   await expect(visor.locator("iframe")).toBeVisible();
   expect(page.context().pages()).toHaveLength(1);
 
@@ -261,7 +262,7 @@ test("with every document attached nothing about documents blocks the validation
   await expect(page.getByText("Todos los documentos obligatorios están adjuntos.", ex)).toBeVisible();
   await page.reload();
   await expect(pestana(page, "Documentos aportados")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Verlos en Documentos aportados" })).toHaveCount(0);
 });
 
 test("with the demand turned off, a missing document is shown but no longer blocks the validation", async ({ page }) => {
@@ -273,14 +274,14 @@ test("with the demand turned off, a missing document is shown but no longer bloc
 
   await page.goto(detalle);
   await abrirDocumentos(page);
-  const cedula = fila(page, "Cédula de ciudadanía del titular");
+  const cedula = fila(page, "Documento de identificación del titular");
   await cedula.getByRole("button", { name: "Eliminar", ...ex }).click();
   await page.getByRole("dialog", { name: "Eliminar el documento" }).getByRole("button", { name: "Eliminar definitivamente", ...ex }).click();
   await estado(cedula, "Pendiente");
   await expect(page.getByText("Por ahora no impiden validar la postulación.", { exact: false })).toBeVisible();
   await page.reload();
   await expect(pestana(page, "Documentos aportados")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Verlos en Documentos aportados" })).toHaveCount(0);
 });
 
 test("with no convocatoria at all the documents are still asked, demanded and without dates", async ({ page }) => {
@@ -299,7 +300,7 @@ test("with no convocatoria at all the documents are still asked, demanded and wi
   await adjuntar(propiedad, "folio-sin-convocatoria");
   await estado(propiedad, "Adjunto");
   await page.reload();
-  await expect(page.getByRole("link", { name: /^Completar: Documento: Propiedad o posesión/ })).toHaveCount(0); // delivered; the rest stay missing
+  await expect(page.getByRole("link", { name: "Verlos en Documentos aportados" })).toHaveCount(1); // the rest stay missing
 });
 
 test("without a session nobody reads the checklist, uploads or opens a file of this postulación", async ({ playwright, baseURL }) => {

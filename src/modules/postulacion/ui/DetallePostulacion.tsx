@@ -70,8 +70,10 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
   const nombreCondiciones = (lista: string[], cual: unknown) => lista.map((c) => (c === "otro" && cual ? `Otro: ${String(cual)}` : (de(CONDICIONES_ESPECIALES, c) as string)));
   const condiciones = nombreCondiciones(s.condiciones_especiales as string[], s.condicion_otra);
   const foto = (tipo: string) => `/api/postulaciones/${p.id}/adjuntos/${tipo}`;
-  // Missing documents are attached on this page; missing data is completed in the form.
-  const completar = (ruta: string) => (ruta.startsWith("documentos.") ? "#documentos" : `/postulaciones/${p.id}/editar?campo=${encodeURIComponent(ruta)}`);
+  // Missing data is completed in the form and listed here; missing documents are attached, and listed, in the documents tab.
+  const completar = (ruta: string) => `/postulaciones/${p.id}/editar?campo=${encodeURIComponent(ruta)}`;
+  const datosFaltantes = p.faltantes.filter((f) => !f.ruta.startsWith("documentos."));
+  const documentosFaltantes = p.faltantes.length - datosFaltantes.length;
 
   return (
     <div className="flex flex-col gap-8">
@@ -104,18 +106,18 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
           <>
             <QrPostulacion id={p.id} radicado={p.radicado} />
 
-              {p.faltantes.length > 0 ? (
+              {datosFaltantes.length > 0 ? (
                 <section aria-labelledby="faltantes" className="rounded-lg border-2 border-warning-text bg-warning-bg p-4 text-warning-text">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 id="faltantes" className="font-bold">Faltan {p.faltantes.length} dato(s) obligatorios para validar</h2>
+                    <h2 id="faltantes" className="font-bold">Faltan {datosFaltantes.length} dato(s) obligatorios para validar</h2>
                     {p.estado === "sin_validar" && (
-                      <Link href={completar(p.faltantes[0].ruta)} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">
+                      <Link href={completar(datosFaltantes[0].ruta)} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">
                         Subsanar datos faltantes
                       </Link>
                     )}
                   </div>
                   <ul className="mt-3 flex flex-col divide-y divide-warning-text/20">
-                    {p.faltantes.map((f) => (
+                    {datosFaltantes.map((f) => (
                       <li key={f.ruta} className="flex items-center justify-between gap-3 py-1.5">
                         <span>{f.etiqueta}</span>
                         {p.estado === "sin_validar" && (
@@ -129,6 +131,12 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
                 </section>
               ) : (
                 <p role="status" className="rounded-lg border border-success p-3 font-semibold text-success">Todos los datos obligatorios están completos.</p>
+              )}
+              {documentosFaltantes > 0 && (
+                <p className="rounded-lg border-2 border-warning-text bg-warning-bg p-3 font-semibold text-warning-text">
+                  Faltan {documentosFaltantes} documento(s) obligatorios para validar.{" "}
+                  <a href="#documentos" className="underline underline-offset-2">Verlos en Documentos aportados</a>
+                </p>
               )}
 
               <Tabla
