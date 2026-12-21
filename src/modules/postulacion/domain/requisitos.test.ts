@@ -51,7 +51,7 @@ describe("requisitosPara (same codes, numerals and options as the SVSH requireme
     const bebe = { ...hijo, numero_documento: "1100000002", nombres_apellidos: "SARA PEREZ", fecha_nacimiento: "2022-01-01" };
     const ids = lista(registro({ integrantes: [hijo, bebe] })).filter((q) => q.numeral === 3);
     expect(ids.map((q) => [q.codigo, q.etiqueta, q.persona])).toEqual([
-      ["cedula_titular", "Cédula de ciudadanía del titular", "1144555666"],
+      ["cedula_titular", "Documento de identificación del titular", "1144555666"],
       ["cedula_miembro_1100000001", "Tarjeta de identidad de LUIS PEREZ", "1100000001"],
       ["cedula_miembro_1100000002", "Registro civil de nacimiento de SARA PEREZ", "1100000002"],
     ]);

@@ -188,6 +188,7 @@ export type Envio = {
   consentimiento: { acepta_tratamiento: true; acepta_datos_sensibles: boolean; version: string };
   firma: Record<string, unknown>;
   adjuntos: AdjuntoValidado[];
+  documento_legible?: boolean;
 };
 
 /**

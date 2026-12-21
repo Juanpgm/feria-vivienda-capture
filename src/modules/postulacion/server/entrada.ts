@@ -14,6 +14,8 @@ export const MAX_CUERPO = 4 * 1024 * 1024;
 const cuerpoSchema = z.object({
   valores: z.record(z.string(), z.record(z.string(), z.unknown())),
   adjuntos: z.partialRecord(z.enum(TIPOS_ADJUNTO), z.string()).default({}),
+  /** The device read the person's document number in the photos; only decides whether they also count as the step-4 document. */
+  documento_legible: z.boolean().default(false),
 });
 
 const invalido = (campos: Record<string, string>) => new PostulacionError(422, "Datos inválidos", { campos: Object.fromEntries(Object.entries(campos).map(([k, v]) => [k, [v]])) });
@@ -24,7 +26,7 @@ function imagenes(adjuntos: Partial<Record<TipoAdjunto, string>>): AdjuntoValida
 
 /** Creation: every section must be valid; both ID photos and the signature image are mandatory (S16). */
 export function entradaCreacion(cuerpo: unknown): Envio {
-  const { valores, adjuntos } = cuerpoSchema.parse(cuerpo);
+  const { valores, adjuntos, documento_legible } = cuerpoSchema.parse(cuerpo);
   const v = valores as Valores;
   const errores = validarSecciones(v, ["consentimiento", "declaracion"]);
   const firma = firmaSchema.safeParse(v.firma ?? {});
@@ -42,6 +44,7 @@ export function entradaCreacion(cuerpo: unknown): Envio {
     consentimiento: consentimientoSchema.parse(v.consentimiento),
     firma: { ...firma.data, origen: v.firma?.origen === "imagen" ? "imagen" : "pantalla" },
     adjuntos: imagenes(adjuntos),
+    documento_legible,
   };
 }
 

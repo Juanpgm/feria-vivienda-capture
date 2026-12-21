@@ -34,6 +34,7 @@ vi.mock("@/shared/s3", () => ({
   },
   firmarLectura: async (key: string) => `https://s3/get/${key}`,
   leerObjeto: async (key: string) => s3.objetos.get(key) ?? null,
+  guardarObjeto: async (key: string, cuerpo: Uint8Array) => void s3.objetos.set(key, cuerpo),
   borrarObjeto: async (key: string) => void s3.objetos.delete(key),
 }));
 vi.mock("./postulaciones.repo", () => ({
@@ -46,7 +47,7 @@ vi.mock("./postulaciones.repo", () => ({
 }));
 
 import { leerMeta } from "../domain/documento";
-import { chequeo, confirmarDocumento, eliminarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, revisarDocumento } from "./documentos.repo";
+import { adjuntarIdentidad, chequeo, confirmarDocumento, eliminarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, revisarDocumento } from "./documentos.repo";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -301,5 +302,45 @@ describe("deleting or replacing a document", () => {
     const d = await subido();
     await eliminarDocumento(A, d, admin);
     expect(await llavesDe(A)).toEqual([]);
+  });
+});
+
+describe("the identity document read on the device", () => {
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const foto = (tipo: "documento_frente" | "documento_reverso", mime: "image/png" | "image/webp" = "image/png") => ({ tipo, mime, datos: PNG });
+  const fotos = [foto("documento_frente"), foto("documento_reverso")];
+
+  it("joins both photos in one PDF that meets the applicant's identity requirement, as the citizen's own upload", async () => {
+    expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).toContain("documentos.cedula_titular");
+    await adjuntarIdentidad(A, fotos, null);
+    const c = await chequeo(A);
+    expect(c.requisitos.find((q) => q.codigo === "cedula_titular")).toMatchObject({ estado: "adjunto" });
+    expect(c.documentos).toHaveLength(1);
+    expect(c.documentos[0]).toMatchObject({ tipo: "cedula_titular", mime: "application/pdf", nombre: "documento-identidad.pdf", actor: "ciudadano", origen: "publico" });
+    const [archivo] = [...s3.objetos.values()];
+    expect(Buffer.from(archivo.slice(0, 5)).toString()).toBe("%PDF-");
+    expect(archivo.length).toBe(c.documentos[0].bytes);
+    expect((await recalcularFaltantes(A))!.map((f) => f.ruta)).not.toContain("documentos.cedula_titular");
+    expect([...store].filter(([k]) => k.startsWith(`${COL}/${A}/historial/`)).map(([, v]) => v)).toEqual([expect.objectContaining({ accion: "subir", documento_tipo: "cedula_titular" })]);
+  });
+
+  it("is added once: a repeated call leaves a single document and a single file", async () => {
+    await adjuntarIdentidad(A, fotos, staff);
+    await adjuntarIdentidad(A, fotos, staff);
+    expect((await chequeo(A)).documentos).toHaveLength(1);
+    expect(s3.objetos.size).toBe(1);
+  });
+
+  it("adds nothing without both sides, or with a format a PDF cannot hold: the requirement stays pending", async () => {
+    await adjuntarIdentidad(A, [foto("documento_frente")], null);
+    await adjuntarIdentidad(A, [foto("documento_frente"), foto("documento_reverso", "image/webp")], null);
+    expect((await chequeo(A)).documentos).toHaveLength(0);
+    expect(s3.objetos.size).toBe(0);
+  });
+
+  it("adds nothing when the postulación is not asked for that document", async () => {
+    store.set(`${COL}/${A}`, { ...registro("111"), postulacion: { ...registro("111").postulacion, modalidad: "no-existe" } });
+    await adjuntarIdentidad(A, fotos, null);
+    expect(s3.objetos.size).toBe(0);
   });
 });

@@ -188,7 +188,7 @@ export function requisitosPara(r: Registro, c: Convocatoria | null, hoy: string 
   const miembros = r.hogar.integrantes.map((m, i) => ({ m, llave: llaves[i], nombre: String(m.nombres_apellidos ?? "").trim() || `miembro ${i + 1}` }));
   const out: Requisito[] = [];
   if (r.hogar.integrantes.some((m) => m.parentesco === "conyuge")) out.push(VINCULO);
-  out.push(unico("cedula_titular", "Cédula de ciudadanía del titular", 3, "", titular));
+  out.push(unico("cedula_titular", "Documento de identificación del titular", 3, "", titular));
   for (const { m, llave, nombre } of miembros) out.push(unico(`cedula_miembro_${llave}`, `${etiquetaIdentidad(m, hoy)} de ${nombre}`, 3, "Miembro del hogar", llave));
   out.push(...ingresos(r.solicitante, "titular", "titular", titular));
   for (const { m, llave, nombre } of miembros) out.push(...ingresos(m, `miembro_${llave}`, nombre, llave));

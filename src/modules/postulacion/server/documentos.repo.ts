@@ -9,8 +9,10 @@
 // only then counts the document. A file that never passes the check never counts and is removed.
 import { createHash, randomUUID } from "node:crypto";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
+import { PDFDocument } from "pdf-lib";
+import type { AdjuntoValidado } from "@/modules/documentos/server/adjuntos.repo";
 import { adminDb } from "@/shared/firebase/admin";
-import { borrarObjeto, firmarLectura, firmarSubida, leerObjeto, SUBIDA_SEGUNDOS } from "@/shared/s3";
+import { borrarObjeto, firmarLectura, firmarSubida, guardarObjeto, leerObjeto, SUBIDA_SEGUNDOS } from "@/shared/s3";
 import { isoBogota } from "@/shared/tiempo";
 import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento, type RevisionPedida } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
@@ -146,6 +148,41 @@ export async function confirmarDocumento(id: string, idDocumento: string, actor:
     await ref.collection("historial").add({ tipo: "documento", accion: "subir", documento_tipo: g.tipo, por_uid: actor?.uid ?? null, por_nombre: actor?.correo ?? "Ciudadano (formulario público)", en: FieldValue.serverTimestamp() });
   }
   return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
+}
+
+/**
+ * The two photos of the applicant's document, joined in one PDF (a page per side) and counted as the identity
+ * requirement, so a document already read on the device is not asked again in the documents step. Server-built from
+ * images this request already validated, so there is no upload to confirm. Adds nothing (and the step asks for the
+ * document as usual) without both sides, with a format a PDF cannot hold, when the postulación is not asked for it, or
+ * when it already has one.
+ */
+export async function adjuntarIdentidad(id: string, adjuntos: readonly AdjuntoValidado[], actor: Actor | null) {
+  const tipo = "cedula_titular";
+  const fotos = (["documento_frente", "documento_reverso"] as const).map((t) => adjuntos.find((a) => a.tipo === t));
+  // pdf-lib embeds JPEG and PNG only.
+  if (!fotos.every((f): f is AdjuntoValidado => !!f && f.mime !== "image/webp")) return;
+  const { ref, d } = await abierta(id);
+  const [todos, c] = await Promise.all([guardados(ref), convocatoriaActual()]);
+  const pedido = listaDeChequeo(d as never, [], c, String(d.fecha_bogota)).some((q) => q.codigo === tipo);
+  if (!pedido || vigentes(todos).some((x) => x.tipo === tipo)) return;
+  const pdf = await PDFDocument.create();
+  for (const f of fotos) {
+    const imagen = f.mime === "image/png" ? await pdf.embedPng(f.datos) : await pdf.embedJpg(f.datos);
+    pdf.addPage([imagen.width, imagen.height]).drawImage(imagen, { x: 0, y: 0, width: imagen.width, height: imagen.height });
+  }
+  const datos = await pdf.save();
+  const idDocumento = randomUUID();
+  const key = `postulaciones/${id}/documentos/${idDocumento}.pdf`;
+  // File first: a record never points at a file that is not there.
+  await guardarObjeto(key, datos, "application/pdf");
+  const registro: Guardado = {
+    tipo, nombre: "documento-identidad.pdf", mime: "application/pdf", bytes: datos.length, expedido_en: null, key,
+    actor: quien(actor), origen: actor ? "funcionario" : "publico", confirmado: true, creado_ms: Date.now(),
+    sha256: createHash("sha256").update(datos).digest("hex"), recibido_en: isoBogota(),
+  };
+  await ref.collection("documentos").doc(idDocumento).set({ ...registro, creado_en: FieldValue.serverTimestamp(), recibido_ts: FieldValue.serverTimestamp() });
+  await ref.collection("historial").add({ tipo: "documento", accion: "subir", documento_tipo: tipo, por_uid: actor?.uid ?? null, por_nombre: actor?.correo ?? "Ciudadano (formulario público)", en: FieldValue.serverTimestamp() });
 }
 
 /**
