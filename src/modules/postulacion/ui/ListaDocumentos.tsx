@@ -79,6 +79,7 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       await cargar();
     } catch (e) {
       avisar((e as Error).message);
+      await cargar(); // the new file may already be in even if a later step failed: show what the server really has
     } finally {
       setOcupado("");
     }
