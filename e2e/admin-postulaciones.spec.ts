@@ -74,7 +74,8 @@ test("a staff member creates an incomplete postulación: it cannot be validated 
   await expect(page.getByText("verificación manual", { exact: false })).toHaveCount(0);
   await firmar(page);
   await page.getByRole("button", { name: "Enviar postulación" }).click();
-  // Created with the test account: numbered from the test series, never a real consecutive.
+  // Created with the test account: numbered from the test series, never a real consecutive. The documents come first.
+  await page.getByRole("button", { name: "Dejar la carga para después", ...ex }).click({ timeout: 30_000 });
   await expect(page.getByTestId("radicado")).toHaveText(/^PSE-02\d{4}$/, { timeout: 30_000 });
 
   await page.getByRole("link", { name: "Ver la postulación" }).click();
@@ -207,6 +208,8 @@ test("the validated postulación prints on the official format, from its detail 
 test("list, public status and metrics reflect the validated postulación", async ({ page }) => {
   await page.goto(`/postulaciones?q=${DOC}`);
   await expect(page.getByRole("row", { name: /PRUEBA E2E/i }).getByText("Válido", ex)).toBeVisible();
+  // A staff member can reach the documents of any postulación straight from the list.
+  await expect(page.getByRole("row", { name: /PRUEBA E2E/i }).getByRole("link", { name: /^Documentos de la postulación PSE-/ })).toBeVisible();
   // Editing updated the same record: still one postulación for the document (no duplicate).
   await expect(page.getByText("1 postulación(es)")).toBeVisible();
   await page.goto("/dashboard/postulaciones");

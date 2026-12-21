@@ -301,7 +301,10 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   }, { times: 1 });
   await page.getByRole("button", { name: "Enviar postulación" }).click();
 
+  // Already registered (the first answer was lost): no permission to attach, so the receipt comes straight, with the pending notice.
   await expect(page.getByTestId("radicado")).toHaveText("PSE-000008");
+  await expect(page.getByText("Carga de documentos pendiente", exacto)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cargar documentos", ...exacto })).toHaveCount(0);
   expect(envios).toHaveLength(1);
   const cuerpo = envios[0] as { valores: Record<string, Record<string, unknown>>; adjuntos: Record<string, string> };
   expect(Object.keys(cuerpo.adjuntos).sort()).toEqual(["documento_frente", "documento_reverso", "firma"]);
@@ -411,13 +414,21 @@ test("the citizen receipt closes the stepper with the documents step, demanded a
   await dibujarFirma(page);
   await page.getByRole("button", { name: "Usar esta firma", ...exacto }).click();
   await page.getByRole("button", { name: "Enviar postulación" }).click();
-  await expect(page.getByTestId("radicado")).toHaveText("PSE-000008");
+  // The documents are asked first, before the receipt, and the receipt does not show yet.
   const pasos = page.getByRole("navigation", { name: "Pasos de la postulación" });
   await expect(pasos.locator("[aria-current=step]")).toHaveText(/Documentos/);
   await expect(page.getByRole("heading", { name: "Paso 4: documentos de la postulación" })).toBeVisible();
+  await expect(page.getByText("la postulación no será válida sin ellos", { exact: false })).toBeVisible();
   await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Cédula de ciudadanía del titular", { exact: false })).toBeVisible();
   await expect(page.getByLabel("Fecha de expedición")).toHaveCount(0);
+  await expect(page.getByTestId("radicado")).toHaveCount(0);
+  // Leaving them for later: the receipt, with the pending notice and a way back to upload.
+  await page.getByRole("button", { name: "Dejar la carga para después", ...exacto }).click();
+  await expect(page.getByTestId("radicado")).toHaveText("PSE-000008");
+  await expect(page.getByText("Carga de documentos pendiente", exacto)).toBeVisible();
+  await page.getByRole("button", { name: "Cargar documentos", ...exacto }).click();
+  await expect(page.getByRole("heading", { name: "Paso 4: documentos de la postulación" })).toBeVisible();
 });
 
 for (const [nombre, vp] of [["laptop baja", { width: 1280, height: 640 }], ["celular pequeño", { width: 360, height: 600 }]] as const) {

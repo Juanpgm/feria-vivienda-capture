@@ -71,6 +71,7 @@ export default async function Postulaciones({ searchParams }: { searchParams: Pr
                           Imprimir
                         </a>
                       )}
+                      <Link href={`/postulaciones/${f.id}#documentos`} className={`inline-flex min-h-11 items-center ${enlace}`} aria-label={`Documentos de la postulación ${f.radicado}`}>Documentos</Link>
                       {esAdmin && <BotonBorrar id={f.id} radicado={f.radicado} nombre={f.nombre} compacto />}
                     </div>
                   </td>

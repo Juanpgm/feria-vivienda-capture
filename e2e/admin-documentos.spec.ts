@@ -76,14 +76,17 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await dibujarFirma(page);
   await page.getByRole("button", { name: "Usar esta firma", ...ex }).click();
   await page.getByRole("button", { name: "Enviar postulación" }).click();
-  // Test account: test series, never a real consecutive.
-  await expect(page.getByTestId("radicado")).toHaveText(/^PSE-02\d{4}$/, { timeout: 30_000 });
-  // The checklist is offered right after applying.
-  await expect(page.getByText("Faltan 10 documento(s) obligatorios.", ex)).toBeVisible({ timeout: 20_000 });
-  // The stepper shows the documents as its last step.
+  // The documents are asked first, before the receipt; the stepper shows them as its last step.
+  await expect(page.getByText("Faltan 10 documento(s) obligatorios.", ex)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("radicado")).toHaveCount(0);
   const pasos = page.getByRole("navigation", { name: "Pasos de la postulación" });
   await expect(pasos.getByText("Documentos", ex)).toBeVisible();
   await expect(pasos.locator("[aria-current=step]")).toHaveText(/Documentos/);
+  // Leaving them for later gives the receipt (test series, never a real consecutive) and says the upload is pending.
+  await page.getByRole("button", { name: "Dejar la carga para después", ...ex }).click();
+  await expect(page.getByTestId("radicado")).toHaveText(/^PSE-02\d{4}$/);
+  await expect(page.getByText("Carga de documentos pendiente", ex)).toBeVisible();
+  await expect(page.getByText("La postulación no será válida sin los documentos.", { exact: false })).toBeVisible();
 
   await page.getByRole("link", { name: "Ver la postulación" }).click();
   await page.waitForURL(/\/postulaciones\/[0-9a-f-]{36}$/);

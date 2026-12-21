@@ -33,7 +33,8 @@ function encabezado(persona: string, suyos: ItemChequeo[], nombre?: string) {
 }
 const TIPOS_ACEPTADOS = Object.keys(EXTENSIONES).join(",");
 
-export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
+/** `alCambiar` hears how many mandatory documents are still missing each time the list loads or changes. */
+export function ListaDocumentos({ id, carga, alCambiar }: { id: string; carga?: string; alCambiar?: (pendientes: number) => void }) {
   const [datos, setDatos] = useState<Chequeo | null>(null);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState("");
@@ -57,6 +58,9 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
   );
   const cargar = useCallback(() => pedir("requisitos").then(setDatos, (e: Error) => setError(e.message)), [pedir]);
   useEffect(() => void cargar(), [cargar]);
+  useEffect(() => {
+    if (datos) alCambiar?.(datos.requisitos.filter((q) => q.obligatorio && q.estado !== "adjunto").length);
+  }, [datos, alCambiar]);
 
   // Without a convocatoria there is no opening or closing: no deadlines, so no issue date to ask for.
   const conPlazos = !!datos?.convocatoria;

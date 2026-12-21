@@ -367,16 +367,53 @@ function PasosFinal() {
 
 function Confirmacion({ r, publico }: { r: Resultado; publico: boolean }) {
   const titulo = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    titulo.current?.focus();
-    window.scrollTo({ top: 0 });
-  }, []);
   // Staff attach with their session; the citizen with the permission of the postulación just created (a retry after a
   // lost answer gets none: the server never hands it out twice). No documents to ask: no fourth step either.
   const conDocumentos = r.documentos && (!publico || !!r.carga);
+  // The documents are asked first; the receipt comes after, with a notice when some are still missing.
+  const [verConstancia, setVerConstancia] = useState(!conDocumentos);
+  const [pendientes, setPendientes] = useState<number | null>(null);
+  useEffect(() => {
+    titulo.current?.focus();
+    window.scrollTo({ top: 0 });
+  }, [verConstancia]);
+  const sinDocumentos = r.documentos && (pendientes === null || pendientes > 0);
+
+  if (!verConstancia)
+    return (
+      <section aria-labelledby="conf-documentos" className="mx-auto flex max-w-lg flex-col gap-5 py-4">
+        <PasosFinal />
+        <div>
+          <h2 id="conf-documentos" ref={titulo} tabIndex={-1} className="text-xl font-bold text-primary-strong outline-none">Paso 4: documentos de la postulación</h2>
+          <p className="mt-1 text-muted">
+            Su postulación quedó registrada con el número <strong className="text-text">{r.radicado}</strong>. Adjunte ahora los documentos de cada persona del hogar:
+            la postulación no será válida sin ellos.
+          </p>
+          {publico && <p className="mt-1 text-sm text-muted">Puede adjuntarlos durante la próxima hora. Los que falten los recibe un funcionario en el punto de atención.</p>}
+        </div>
+        <ListaDocumentos id={r.id} carga={r.carga} alCambiar={setPendientes} />
+        <div className="flex flex-col gap-2">
+          {!!pendientes && <p role="status" className="text-sm font-semibold text-warning-text">Si sigue sin adjuntarlos, la carga de documentos queda pendiente.</p>}
+          <Button variant={pendientes === 0 ? "primary" : "secondary"} onClick={() => setVerConstancia(true)} className="self-start px-6">
+            {pendientes === 0 ? "Ver mi constancia" : "Dejar la carga para después"}
+          </Button>
+        </div>
+      </section>
+    );
+
   return (
     <section aria-labelledby="conf-titulo" className="mx-auto flex max-w-lg flex-col gap-6 py-4">
       {conDocumentos && <PasosFinal />}
+      {sinDocumentos && (
+        <div role="alert" className="flex flex-col gap-2 rounded-lg border border-warning-text/50 bg-surface p-4">
+          <p className="font-bold text-warning-text">Carga de documentos pendiente</p>
+          <p className="text-sm">
+            La postulación no será válida sin los documentos.{" "}
+            {publico ? "Un funcionario puede recibirlos en el punto de atención." : "Se pueden cargar después desde el listado de postulaciones."}
+          </p>
+          {conDocumentos && <Button variant="secondary" onClick={() => setVerConstancia(false)} className="self-start">Cargar documentos</Button>}
+        </div>
+      )}
       <div className="overflow-hidden rounded-xl border border-border bg-bg shadow-[0_18px_40px_-24px_rgb(0_54_95/0.55)]">
         <div className="relative bg-[#00365f] px-6 pb-6 pt-5 text-white">
           <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-accent" />
@@ -401,13 +438,6 @@ function Confirmacion({ r, publico }: { r: Resultado; publico: boolean }) {
         </div>
       </div>
       <QrPostulacion id={r.id} radicado={r.radicado} />
-      {conDocumentos && (
-        <section aria-labelledby="conf-documentos" className="flex flex-col gap-3">
-          <h3 id="conf-documentos" className="text-lg font-bold text-primary-strong">Paso 4: documentos de la postulación</h3>
-          {publico && <p className="text-sm text-muted">Puede adjuntarlos ahora, durante la próxima hora. Los que falten los recibe un funcionario en el punto de atención.</p>}
-          <ListaDocumentos id={r.id} carga={r.carga} />
-        </section>
-      )}
       <div>
         <h3 className="text-lg font-bold text-primary-strong">{SIGUIENTES_PASOS_TITULO}</h3>
         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5">
