@@ -7,9 +7,10 @@ const s3 = `https://${process.env.S3_BUCKET_NAME ?? "mejoramiento-vivienda"}.s3.
 
 // Inline script is required by the no-flash theme snippet; Next also injects inline bootstrap scripts.
 // ponytail: 'unsafe-inline' on script-src; move to a nonce-based CSP via middleware if a stricter policy is required.
+// 'wasm-unsafe-eval' lets the identity-document reader (Tesseract, served from /ocr) compile its WebAssembly; it does not allow eval().
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://apis.google.com`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""} https://apis.google.com`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${s3}`,
   "font-src 'self'",

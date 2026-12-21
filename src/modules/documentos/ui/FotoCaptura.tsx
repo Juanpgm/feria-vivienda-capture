@@ -28,7 +28,7 @@ export function useMiniatura(blob: Blob | undefined) {
 const puedeUsarCamara = () => !!navigator.mediaDevices?.getUserMedia;
 
 /** Capture block of ONE side of the document: native picker/camera, optional live camera on desktop, preview, retake, remove. */
-export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada }: { borradorId: string; tipo: TipoFoto; errorFormulario?: string; /** Why this side cannot be taken yet (the other one comes first). */ bloqueada?: string }) {
+export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada, alCambiar }: { borradorId: string; tipo: TipoFoto; errorFormulario?: string; /** Why this side cannot be taken yet (the other one comes first). */ bloqueada?: string; /** A photo was just stored or removed by the person (not the repair on mount). */ alCambiar?: () => void }) {
   const { setValue, getValues } = useFormContext<FieldValues>();
   const campo = `documentos.${tipo}`;
   const etiqueta = ETIQUETA_ADJUNTO[tipo];
@@ -81,6 +81,7 @@ export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada }: { 
       });
       setFoto(nueva);
       setValue(campo, FOTO_CAPTURADA, { shouldDirty: true, shouldValidate: true });
+      alCambiar?.();
     } catch (e) {
       setError(e instanceof ErrorFoto ? e.message : "No se pudo procesar la foto. Intente con otra.");
     } finally {
@@ -93,6 +94,7 @@ export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada }: { 
     await quitarFoto(borradorId, tipo).catch(() => undefined);
     setFoto(null);
     setValue(campo, "", { shouldDirty: true });
+    alCambiar?.();
     requestAnimationFrame(() => acciones.current?.querySelector("button")?.focus());
   }
 

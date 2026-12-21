@@ -35,6 +35,8 @@ export async function autorizar(page: Page) {
  * barrio and estrato are filled in automatically.
  */
 export async function llenarTitular(page: Page, o: { nombre?: string; direccion?: string; ingreso?: string; condiciones?: string[] } = {}) {
+  // The identification fields are asked only after the photos of the document were taken and read.
+  await fotos(page);
   await page.getByLabel("Nombre completo", ex).fill(o.nombre ?? "Ana María Pérez Gómez");
   await combo(page, "Lugar de expedición", "cali");
   await page.getByLabel("Fecha de expedición", ex).fill("01042003");
@@ -55,12 +57,15 @@ export async function llenarTitular(page: Page, o: { nombre?: string; direccion?
   await condiciones(page, "Condición especial del solicitante", o.condiciones ?? ["Ninguna"]);
 }
 
+/** Both photos of the document, once (a second call changes nothing). The drawn test images hold no text, so the reading finds nothing and the fields are asked. */
 export async function fotos(page: Page) {
+  if (await page.getByRole("img", { name: /Vista previa: reverso/ }).count()) return;
   await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page, "frente.jpg"));
   await expect(page.getByRole("img", { name: /Vista previa: frente/ })).toBeVisible();
   // A different scene: two framed pictures of the same layout count as "the same photo" (front = back check).
   await entradaFoto(page, "reverso").setInputFiles(await imagenGrande(page, "reverso.jpg"));
   await expect(page.getByRole("img", { name: /Vista previa: reverso/ })).toBeVisible();
+  await expect(page.getByText("No pudimos leer los datos en las fotos.", { exact: false })).toBeVisible({ timeout: 90_000 });
 }
 
 /** All fields of member `i` (0-based) of step 2, a minor child by default. */

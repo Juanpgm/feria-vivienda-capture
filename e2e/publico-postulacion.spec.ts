@@ -2,8 +2,6 @@
 // override); every API call is answered by a double here, so nothing touches the real Firestore.
 import { expect, test, type Page } from "@playwright/test";
 import { dibujarFirma } from "./ayudas-envio";
-import { entradaFoto } from "./ayudas";
-import { imagenGrande, imagenPequena } from "./imagenes";
 import { autorizar, combo, condiciones, fotos, llenarTitular, responder } from "./ayudas-postulacion";
 
 const exacto = { exact: true } as const;
@@ -34,7 +32,7 @@ async function servidor(page: Page, { existe = false } = {}) {
   // No convocatoria stored: the checklist still comes, with nothing demanded and no deadlines.
   await page.route("**/api/postulaciones/*/requisitos", (r) =>
     r.fulfill({ json: { convocatoria: null, exigir_documentos: true, editable: true, documentos: [], requisitos: [
-      { codigo: "cedula_titular", etiqueta: "Cédula de ciudadanía del titular", persona: "titular", numeral: 1, obligatorio: true, motivo: "", estado: "pendiente", opciones: [{ tipo: "cedula_titular", etiqueta: "Cédula de ciudadanía" }] },
+      { codigo: "cedula_titular", etiqueta: "Documento de identificación del titular", persona: "titular", numeral: 1, obligatorio: true, motivo: "", estado: "pendiente", opciones: [{ tipo: "cedula_titular", etiqueta: "Cédula de ciudadanía" }] },
     ] } }));
   return envios;
 }
@@ -98,6 +96,10 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
   await expect(page.getByText("Revise los campos marcados antes de continuar.")).toBeVisible();
   await expect(page.getByText("Falta la foto del frente del documento")).toBeVisible();
+
+  // The photos come first: the identification fields are not asked until they were taken and read.
+  await expect(page.getByLabel("Nombre completo", exacto)).toHaveCount(0);
+  await fotos(page);
 
   // One field for the name; a single word is not enough, and what is typed is normalized.
   await page.getByLabel("Nombre completo", exacto).fill("ana");
@@ -163,12 +165,6 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   // The "?" help explains a field.
   await page.getByRole("button", { name: "Ayuda: Ingreso mensual del solicitante" }).click();
   await expect(page.getByRole("note").filter({ hasText: "Lo que usted gana en un mes" })).toBeVisible();
-
-  await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page, "frente.jpg"));
-  await expect(page.getByRole("img", { name: /Vista previa: frente/ })).toBeVisible();
-  // A different scene: two framed pictures of the same layout count as "the same photo" (front = back check).
-  await entradaFoto(page, "reverso").setInputFiles(await imagenGrande(page, "reverso.jpg"));
-  await expect(page.getByRole("img", { name: /Vista previa: reverso/ })).toBeVisible();
 
   // Every titular field is required (decision 2026-11-19).
   await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
@@ -420,7 +416,7 @@ test("the citizen receipt closes the stepper with the documents step, demanded a
   await expect(page.getByRole("heading", { name: "Paso 4: documentos de la postulación" })).toBeVisible();
   await expect(page.getByText("la postulación no será válida sin ellos", { exact: false })).toBeVisible();
   await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toHaveCount(0);
-  await expect(page.getByText("Cédula de ciudadanía del titular", { exact: false })).toBeVisible();
+  await expect(page.getByText("Documento de identificación del titular", { exact: false })).toBeVisible();
   await expect(page.getByLabel("Fecha de expedición")).toHaveCount(0);
   await expect(page.getByTestId("radicado")).toHaveCount(0);
   // Leaving them for later: the receipt, with the pending notice and a way back to upload.

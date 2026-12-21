@@ -9,6 +9,8 @@ export const FOTO_CAPTURADA = "capturada";
 export const documentosSchema = z.object({
   documento_frente: z.literal(FOTO_CAPTURADA, { error: "Falta la foto del frente del documento" }),
   documento_reverso: z.literal(FOTO_CAPTURADA, { error: "Falta la foto del reverso del documento" }),
+  /** The person's document number was read from the photos (set by the reading on the device; never demanded). */
+  legible: z.boolean().optional(),
 });
 
 export type Documentos = z.output<typeof documentosSchema>;

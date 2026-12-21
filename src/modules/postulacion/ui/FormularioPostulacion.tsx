@@ -31,7 +31,7 @@ import { QrPostulacion } from "./QrPostulacion";
 import { IconoCheck } from "@/shared/ui/Iconos";
 
 const PASOS = [
-  { id: "solicitante", corto: "Usted", titulo: "Datos del solicitante", descripcion: "Primero autorice el uso de sus datos. Luego, quién se postula como jefe del hogar, dónde vive y las fotos de su documento.", minutos: 5, secciones: ["consentimiento", "solicitante", "documentos"] },
+  { id: "solicitante", corto: "Usted", titulo: "Datos del solicitante", descripcion: "Primero autorice el uso de sus datos. Luego tome las fotos de su documento: de ellas leemos sus datos para que no tenga que escribirlos.", minutos: 5, secciones: ["consentimiento", "solicitante", "documentos"] },
   { id: "hogar", corto: "Su hogar", titulo: "Grupo familiar", descripcion: "Las personas que viven con usted y lo que ganan al mes. Si vive solo, siga al siguiente paso.", minutos: 3, secciones: ["hogar"] },
   { id: "subsidio", corto: "Vivienda y recursos", titulo: "Subsidio y cierre financiero", descripcion: "El subsidio que solicita, el proyecto y el dinero con que cuenta. Al final declara y firma.", minutos: 4, secciones: ["postulacion", "declaracion", "firma"] },
 ] as const satisfies readonly { id: string; corto: string; titulo: string; descripcion: string; minutos: number; secciones: readonly Seccion[] }[];
@@ -200,7 +200,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
       const res = await fetch(edicion ? `/api/postulaciones/${edicion.id}` : "/api/postulaciones", {
         method: edicion ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ valores, adjuntos }),
+        body: JSON.stringify({ valores, adjuntos, documento_legible: v.documentos?.legible === true }),
       }).catch(() => {
         throw new Error("No hay conexión o la red está muy lenta. Su avance quedó guardado en este equipo: intente enviar de nuevo.");
       });
