@@ -6,11 +6,23 @@ import { documentosRepetidos, SECCIONES, totalIngresos, type Seccion } from "./s
 export type Valores = Record<string, Record<string, unknown>>;
 export type Errores = Record<string, string>;
 
+const texto = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
+
+/**
+ * Before the single name field a name lived in `nombres` + `apellidos`. A form still open from before, a device draft or
+ * a stored record may carry that pair: join it into `nombre_completo` and keep nothing else of it.
+ */
+export function conNombreCompleto(s: Record<string, unknown>): Record<string, unknown> {
+  const { nombres, apellidos, ...resto } = s;
+  if (nombres === undefined && apellidos === undefined) return s;
+  return { ...resto, nombre_completo: texto(resto.nombre_completo) || [nombres, apellidos].map(texto).filter(Boolean).join(" ") };
+}
+
 /** Validates the given sections of `valores`; adds the cross-section check of repeated documents when `hogar` is among them. */
 export function validarSecciones(valores: Valores, secciones: readonly Seccion[]): Errores {
   const errores: Errores = {};
   for (const s of secciones) {
-    const r = SECCIONES[s].safeParse(valores[s] ?? {});
+    const r = SECCIONES[s].safeParse(s === "solicitante" ? conNombreCompleto(valores[s] ?? {}) : (valores[s] ?? {}));
     if (!r.success) for (const i of r.error.issues) errores[[s, ...i.path].join(".")] ??= i.message;
   }
   if (secciones.includes("hogar")) {
@@ -24,7 +36,7 @@ export function validarSecciones(valores: Valores, secciones: readonly Seccion[]
 export function armarDatos(valores: Valores) {
   const errores = validarSecciones(valores, ["solicitante", "hogar", "postulacion"]);
   if (Object.keys(errores).length) return { ok: false as const, errores };
-  const solicitante = SECCIONES.solicitante.parse(valores.solicitante);
+  const solicitante = SECCIONES.solicitante.parse(conNombreCompleto(valores.solicitante));
   const hogar = SECCIONES.hogar.parse(valores.hogar);
   const postulacion = SECCIONES.postulacion.parse(valores.postulacion);
   const total = totalIngresos(solicitante, hogar.integrantes);

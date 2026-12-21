@@ -4,7 +4,7 @@ import { celda, operacionesFormato, type Operacion } from "./formatoPdf";
 
 const valores: Valores = {
   solicitante: {
-    nombres: "ana maría", apellidos: "pérez gómez", tipo_documento: "cc", numero_documento: "1144555666", fecha_nacimiento: "1985-03-15",
+    nombre_completo: "ana maría pérez gómez", tipo_documento: "cc", numero_documento: "1144555666", fecha_nacimiento: "1985-03-15",
     telefono: "3001234567", condiciones_especiales: ["cabeza_hogar", "victima_conflicto"], lugar_expedicion: "76001", fecha_expedicion: "2003-04-01",
     lugar_nacimiento: "76001", ingreso_mensual: "1300000", genero: "cis_femenino", ocupacion: "independiente", direccion: "calle 12 # 5-20",
     codigo_division: "19", id_barrio_vereda: "1912", estrato: "4", anios_residencia: "20", correo: "ana@correo.com", notificacion_electronica: "si",
@@ -52,11 +52,22 @@ describe("celda", () => {
   });
 });
 
+describe("a record stored before the single name field", () => {
+  it("still prints first names and surnames in their own boxes", () => {
+    const d = datos();
+    const viejo = { ...d, solicitante: { ...d.solicitante, nombres: "Ana María", apellidos: "Pérez Gómez" }, radicado: "PSE-000001", validacion: null };
+    const o = operacionesFormato(viejo);
+    expect(en("A7:I7", o)).toEqual(["Ana María"]);
+    expect(en("J7:T7", o)).toEqual(["Pérez Gómez"]);
+  });
+});
+
 describe("operacionesFormato", () => {
   it("prints the radicado and the applicant's data in their cells", () => {
     expect(en("K5:T5")).toEqual(["PSE-000123"]);
-    expect(en("A7:I7")).toEqual(["Ana María"]);
-    expect(en("J7:T7")).toEqual(["Pérez Gómez"]);
+    // A single name goes in the NOMBRES box whole: no guess about where the surnames start.
+    expect(en("A7:I7")).toEqual(["Ana María Pérez Gómez"]);
+    expect(en("J7:T7")).toEqual([]);
     expect(en("C8:F9")).toEqual(["1144555666"]);
     expect([...en("Q9"), ...en("R9:S9"), ...en("T9")]).toEqual(["01", "04", "2003"]);
     expect([...en("C11"), ...en("D11"), ...en("E11")]).toEqual(["15", "03", "1985"]);

@@ -6,7 +6,7 @@ import { DECLARACION_VERSION } from "./texto";
 
 /** Every titular field is required (decision 2026-11-19). */
 const solicitante = {
-  nombres: "  ana  MARÍA ", apellidos: "pérez gómez", tipo_documento: "cc", numero_documento: "1.144.555.666",
+  nombre_completo: "  ana  MARÍA pérez gómez ", tipo_documento: "cc", numero_documento: "1.144.555.666",
   fecha_nacimiento: "1985-03-15", telefono: "3001234567", condiciones_especiales: ["ninguna"],
   lugar_expedicion: "76001", fecha_expedicion: "2003-04-01", lugar_nacimiento: "76001", ingreso_mensual: "1000000",
   genero: "cis_femenino", ocupacion: "independiente", direccion: "calle 12 # 5-20", codigo_division: "19", id_barrio_vereda: "1912",
@@ -41,19 +41,33 @@ describe("solicitante", () => {
     const r = armarDatos(base());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.datos.solicitante.nombres).toBe("Ana María");
-    expect(r.datos.solicitante.apellidos).toBe("Pérez Gómez");
+    expect(r.datos.solicitante.nombre_completo).toBe("Ana María Pérez Gómez");
+    // One field in, one field out: the name is never split into guessed first and last names.
+    expect(r.datos.solicitante).not.toHaveProperty("nombres");
+    expect(r.datos.solicitante).not.toHaveProperty("apellidos");
     expect(r.datos.solicitante.numero_documento).toBe("1144555666");
     expect(r.datos.solicitante.telefono).toBe("+573001234567");
   });
   it("requires every titular field", () => {
     const e = validarSecciones({ solicitante: {} }, ["solicitante"]);
     const obligatorios = [
-      "nombres", "apellidos", "tipo_documento", "numero_documento", "fecha_nacimiento", "telefono", "correo", "lugar_expedicion", "fecha_expedicion",
+      "nombre_completo", "tipo_documento", "numero_documento", "fecha_nacimiento", "telefono", "correo", "lugar_expedicion", "fecha_expedicion",
       "lugar_nacimiento", "ingreso_mensual", "genero", "ocupacion", "direccion", "codigo_division", "id_barrio_vereda", "estrato", "anios_residencia",
       "notificacion_electronica", "caja_compensacion", "sisben", "condiciones_especiales",
     ];
     for (const k of obligatorios) expect(e[`solicitante.${k}`], k).toBeTruthy();
+  });
+  it("still accepts the first names and surnames pair from a form that was open before the change", () => {
+    const sin: Record<string, unknown> = { ...solicitante };
+    delete sin.nombre_completo;
+    const r = armarDatos(base({ solicitante: { ...sin, nombres: "ana maría", apellidos: "pérez" } }));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.datos.solicitante).toMatchObject({ nombre_completo: "Ana María Pérez" });
+  });
+  it("asks for a name and a surname in the single name field", () => {
+    const e = validarSecciones(base({ solicitante: { ...solicitante, nombre_completo: "Ana" } }), ["solicitante"]);
+    expect(e["solicitante.nombre_completo"]).toBe("Escriba nombre y apellido");
+    expect(validarSecciones(base(), ["solicitante"])["solicitante.nombre_completo"]).toBeUndefined();
   });
   it("requires the conditional answers that apply", () => {
     const e = validarSecciones(base({ solicitante: { ...solicitante, ocupacion: "empleado", caja_compensacion: "si", sisben: "si", genero: "otro" } }), ["solicitante"]);

@@ -38,7 +38,7 @@ describe("pdfPostulacion", () => {
   it("returns the 4 pages of the format with the values drawn, even with characters outside WinAnsi", async () => {
     const r = armarDatos({
       solicitante: {
-        nombres: "ana ŝofía", apellidos: "pérez", tipo_documento: "cc", numero_documento: "1144555666", fecha_nacimiento: "1985-03-15", telefono: "3001234567",
+        nombre_completo: "ana ŝofía pérez", tipo_documento: "cc", numero_documento: "1144555666", fecha_nacimiento: "1985-03-15", telefono: "3001234567",
         condiciones_especiales: ["ninguna"], lugar_expedicion: "76001", fecha_expedicion: "2003-04-01", lugar_nacimiento: "76001", ingreso_mensual: "1300000",
         genero: "otro", genero_otro: "no binario", ocupacion: "empleado", empresa: "Empresa de nombre muy largo que no cabe en la celda S.A.S.", telefono_empresa: "6023334455",
         direccion: "calle 12 # 5-20", codigo_division: "19", id_barrio_vereda: "1912", estrato: "4", anios_residencia: "20", correo: "ana@correo.com",

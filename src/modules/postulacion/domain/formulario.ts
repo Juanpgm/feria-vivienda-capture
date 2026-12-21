@@ -1,7 +1,7 @@
 // Form values <-> stored record. The form holds strings ("si"/"no", digits) so drafts restore exactly what was on screen.
 import { FIRMA_VACIA } from "@/modules/firma/domain/schema";
 import { CODIGOS_FUENTES } from "./catalogos";
-import type { Valores } from "./armar";
+import { conNombreCompleto, type Valores } from "./armar";
 
 export const INTEGRANTE_VACIO = {
   nombres_apellidos: "", fecha_nacimiento: "", tipo_documento: "", numero_documento: "", condiciones_especiales: [] as string[],
@@ -13,7 +13,7 @@ const recursosVacios = () => Object.fromEntries(CODIGOS_FUENTES.map((f) => [f, {
 export function valoresIniciales(documento: string, tipo = "cc"): Valores {
   return {
     solicitante: {
-      nombres: "", apellidos: "", tipo_documento: tipo, numero_documento: documento, lugar_expedicion: "", fecha_expedicion: "",
+      nombre_completo: "", tipo_documento: tipo, numero_documento: documento, lugar_expedicion: "", fecha_expedicion: "",
       fecha_nacimiento: "", lugar_nacimiento: "", lugar_nacimiento_otro: "", ingreso_mensual: "", genero: "", genero_otro: "", ocupacion: "",
       direccion: "", direccion_catastral: "", codigo_division: "", id_barrio_vereda: "", estrato: "", latitud: "", longitud: "", anios_residencia: "",
       telefono: "", telefono_pais: "CO", correo: "", empresa: "", telefono_empresa: "", telefono_empresa_pais: "CO",
@@ -42,6 +42,11 @@ type Guardado = {
   postulacion: { modalidad: string; obligacion: Record<string, unknown> | null; proyecto: Record<string, unknown> | null; fuentes: readonly string[]; recursos: Record<string, unknown> };
 };
 
+/** A device draft saved by an older version of the form: same values, with the name in the single field. */
+export function migrarBorrador(v: Valores): Valores {
+  return { ...v, solicitante: conNombreCompleto(v.solicitante) };
+}
+
 /** Stored record -> form values, for the staff edit (S11). Inverse of armarDatos for every editable field. */
 export function aValores(r: Guardado): Valores {
   const base = valoresIniciales(String(r.solicitante.numero_documento ?? ""));
@@ -51,7 +56,7 @@ export function aValores(r: Guardado): Valores {
   for (const [f, v] of Object.entries(r.postulacion.recursos ?? {})) recursos[f] = { ...recursos[f], ...strs(v as Record<string, unknown>) };
   return {
     ...base,
-    solicitante: { ...base.solicitante, ...strs(r.solicitante), condiciones_especiales: [...((r.solicitante.condiciones_especiales as string[]) ?? [])] },
+    solicitante: { ...base.solicitante, ...conNombreCompleto(strs(r.solicitante)), condiciones_especiales: [...((r.solicitante.condiciones_especiales as string[]) ?? [])] },
     hogar: { integrantes: r.hogar.integrantes.map((m) => ({ ...INTEGRANTE_VACIO, ...strs(m) })) },
     postulacion: {
       ...base.postulacion,

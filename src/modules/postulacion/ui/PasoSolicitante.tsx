@@ -49,8 +49,9 @@ export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion }: 
       {autorizado && (
       <>
       <Grupo titulo="Identificación" descripcion="Escriba los datos tal como aparecen en su documento de identidad.">
-        <CampoTexto name={P + "nombres"} label="Nombres" autoComplete="given-name" normalizar={nombre} />
-        <CampoTexto name={P + "apellidos"} label="Apellidos" autoComplete="family-name" normalizar={nombre} />
+        <div className="sm:col-span-2">
+          <CampoTexto name={P + "nombre_completo"} label="Nombre completo" autoComplete="name" normalizar={nombre} />
+        </div>
         <CampoSelect name={P + "tipo_documento"} label="Tipo de documento del solicitante" options={opciones(TIPOS_DOCUMENTO_SOLICITANTE)} />
         <CampoTexto name={P + "numero_documento"} label="Número de documento" readOnly={documentoFijo} hint={documentoFijo ? "Es el documento con el que inició la postulación." : undefined} />
         <CampoMunicipio name={P + "lugar_expedicion"} label="Lugar de expedición" />

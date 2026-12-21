@@ -8,7 +8,7 @@ Del SVSH solo se conoce lo descrito en su documento de contexto (`prompt-sistema
 
 | feria-vivienda (`solicitante.*`) | SVSH | Nota |
 |---|---|---|
-| `nombre_completo` (= `nombres` + `apellidos`) | `nombre_completo` | El SVSH usa un solo campo de mínimo dos palabras; aquí además se guardan separados |
+| `nombre_completo` | `nombre_completo` | Un solo campo de mínimo dos palabras, igual que en el SVSH. Las postulaciones guardadas antes del cambio traen además `nombres` y `apellidos` separados: al importar, usar `nombre_completo`. |
 | `tipo_documento` (`cc`, `ce`) | CC o ME | **Diferencia:** el SVSH acepta CC y ME; aquí el titular es CC o CE. La cédula de extranjería no tiene equivalente descrito |
 | `numero_documento` | documento, 3 a 15 dígitos | Aquí se normaliza y es la llave: una postulación por documento |
 | `fecha_nacimiento` | fecha de nacimiento | Igual |

@@ -8,7 +8,7 @@ import type { Valores } from "../domain/armar";
 
 const lleno = (x: unknown) => x !== undefined && x !== null && String(x).trim() !== "";
 const DEL_SOLICITANTE = [
-  "nombres", "apellidos", "fecha_nacimiento", "telefono", "lugar_expedicion", "fecha_expedicion", "lugar_nacimiento", "ingreso_mensual",
+  "nombre_completo", "fecha_nacimiento", "telefono", "lugar_expedicion", "fecha_expedicion", "lugar_nacimiento", "ingreso_mensual",
   "genero", "ocupacion", "direccion", "codigo_division", "id_barrio_vereda", "estrato", "anios_residencia", "notificacion_electronica", "caja_compensacion", "sisben",
 ];
 const DEL_INTEGRANTE = ["nombres_apellidos", "fecha_nacimiento", "tipo_documento", "numero_documento", "parentesco", "ingresos"];

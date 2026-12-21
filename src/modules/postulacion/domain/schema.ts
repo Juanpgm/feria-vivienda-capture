@@ -89,8 +89,8 @@ const documento = z.string().transform(normalizarDocumento).refine((d) => /^[A-Z
 
 export const solicitanteSchema = z
   .object({
-    nombres: nombre("Ingrese los nombres"),
-    apellidos: nombre("Ingrese los apellidos"),
+    // One field: the person writes the name as in the document. At least two words (name and surname), as when it was two fields.
+    nombre_completo: nombre("Ingrese el nombre completo").refine((n) => n.split(" ").length >= 2, "Escriba nombre y apellido"),
     tipo_documento: enumDe(TIPOS_DOCUMENTO_SOLICITANTE),
     numero_documento: documento,
     lugar_expedicion: obligatorio(municipio("Elija el municipio de la lista"), "Elija el lugar de expedición"),
@@ -150,7 +150,6 @@ export const solicitanteSchema = z
     const sisben = v.sisben === true;
     return {
       ...v,
-      nombre_completo: `${v.nombres} ${v.apellidos}`,
       genero_otro: v.genero === "otro" ? v.genero_otro : null,
       lugar_expedicion_nombre: v.lugar_expedicion ? MUNICIPIO.get(v.lugar_expedicion)! : null,
       lugar_nacimiento_nombre: v.lugar_nacimiento === EXTERIOR ? (v.lugar_nacimiento_otro ? `${v.lugar_nacimiento_otro} (fuera de Colombia)` : "Fuera de Colombia") : v.lugar_nacimiento ? MUNICIPIO.get(v.lugar_nacimiento)! : null,

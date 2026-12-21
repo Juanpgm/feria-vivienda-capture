@@ -36,9 +36,8 @@ export async function autorizar(page: Page) {
  * All titular data of step 1 (after the authorization). `direccion` must be one the geocoder locates, so comuna,
  * barrio and estrato are filled in automatically.
  */
-export async function llenarTitular(page: Page, o: { nombres?: string; apellidos?: string; direccion?: string; ingreso?: string; condiciones?: string[] } = {}) {
-  await page.getByLabel("Nombres", ex).fill(o.nombres ?? "Ana María");
-  await page.getByLabel("Apellidos", ex).fill(o.apellidos ?? "Pérez Gómez");
+export async function llenarTitular(page: Page, o: { nombre?: string; direccion?: string; ingreso?: string; condiciones?: string[] } = {}) {
+  await page.getByLabel("Nombre completo", ex).fill(o.nombre ?? "Ana María Pérez Gómez");
   await combo(page, "Lugar de expedición", "cali");
   await page.getByLabel("Fecha de expedición", ex).fill("01042003");
   await page.getByLabel("Fecha de nacimiento", ex).fill("15031985");
@@ -68,15 +67,18 @@ export async function fotos(page: Page) {
 
 /** All fields of member `i` (0-based) of step 2, a minor child by default. */
 export async function llenarIntegrante(page: Page, i: number, o: { nombre?: string; nacimiento?: string; td?: string; documento?: string; ingresos?: string; condiciones?: string[] } = {}) {
-  const tarjeta = page.getByRole("region", { name: new RegExp(`^Integrante ${i + 1}`) });
-  await tarjeta.getByLabel("Nombres y apellidos completos", ex).fill(o.nombre ?? "Luis Pérez");
+  // "+ Agregar integrante" opens the dialog (or Editar on its row); the data goes in and Guardar closes it.
+  const tarjeta = page.getByRole("dialog", { name: new RegExp(`integrante ${i + 1}$`) });
+  await tarjeta.getByLabel("Nombre completo", ex).fill(o.nombre ?? "Luis Pérez");
   await tarjeta.getByLabel("Fecha de nacimiento del integrante", ex).fill(o.nacimiento ?? "01062015");
-  await tarjeta.getByLabel("Parentesco con el jefe del hogar", ex).selectOption("hijo");
+  await tarjeta.getByLabel("Parentesco", ex).selectOption("hijo");
   await tarjeta.getByLabel("Tipo de documento (TD)", ex).selectOption(o.td ?? "ti");
   await tarjeta.getByLabel("Número de documento del integrante", ex).fill(o.documento ?? "1100000001");
   await tarjeta.getByLabel("Estado civil", ex).selectOption("soltero");
   await tarjeta.getByLabel("Ocupación del integrante", ex).selectOption("estudiante");
   await tarjeta.getByLabel("Identidad de género", ex).selectOption("cis_masculino");
-  await varias(page, "Condición especial del integrante", o.condiciones ?? ["Ninguna"]);
-  await tarjeta.getByLabel("Ingresos mensuales del integrante", ex).fill(o.ingresos ?? "0");
+  await varias(page, "Condición especial", o.condiciones ?? ["Ninguna"]);
+  await tarjeta.getByLabel("Ingresos al mes", ex).fill(o.ingresos ?? "0");
+  await tarjeta.getByRole("button", { name: "Guardar", ...ex }).click();
+  await expect(tarjeta).toBeHidden();
 }

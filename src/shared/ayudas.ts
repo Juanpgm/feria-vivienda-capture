@@ -55,8 +55,7 @@ export const AYUDAS: Record<string, string> = {
   "Observaciones (opcional)": "Si hay algo importante que quiera agregar y no tuvo dónde escribirlo, anótelo aquí. Es opcional.",
 
   // Postulación al Subsidio Distrital de Vivienda (formato MMDS01.02.03.P001.F001)
-  Nombres: "Sus nombres tal como aparecen en el documento de identidad. Ejemplo: Ana María.",
-  Apellidos: "Sus apellidos tal como aparecen en el documento de identidad. Ejemplo: Pérez Gómez.",
+  "Nombre completo": "Su nombre y apellidos tal como aparecen en el documento de identidad. Ejemplo: Ana María Pérez Gómez.",
   "Tipo de documento del solicitante": "Quien se postula (jefe del hogar) debe ser mayor de edad: cédula de ciudadanía si es colombiano o cédula de extranjería si es extranjero.",
   "Lugar de expedición": "El municipio donde le expidieron el documento; en la cédula aparece junto a la fecha de expedición. Escriba el nombre y elíjalo de la lista.",
   "Lugar de nacimiento": "El municipio donde nació, como aparece en su documento. Escriba el nombre y elíjalo de la lista; si nació en otro país, elija «Fuera de Colombia».",
@@ -79,6 +78,9 @@ export const AYUDAS: Record<string, string> = {
   "Subgrupo Sisbén IV": "El número que acompaña la letra en su clasificación del Sisbén IV, del 1 al 21. Por ejemplo, en «A3» el subgrupo es 3.",
   "Condición especial del solicitante": "Marque las condiciones que le apliquen a usted (por ejemplo, víctima del conflicto, persona con discapacidad o cabeza de hogar). Si no aplica ninguna, marque «Ninguna».",
   "Nombres y apellidos completos": "El nombre completo de esta persona, como aparece en su documento.",
+  Parentesco: "Qué es esta persona de usted: cónyuge, hijo, padre, hermano, etc.",
+  "Condición especial": "Si esta persona tiene alguna condición especial (por ejemplo discapacidad, adulto mayor o víctima del conflicto). Si no, deje «Ninguna».",
+  "Ingresos al mes": "Lo que esta persona gana en un mes. Escriba 0 si no tiene ingresos.",
   "Fecha de nacimiento del integrante": "Día, mes y año de nacimiento de esta persona.",
   "Parentesco con el jefe del hogar": "Qué es esta persona de usted: cónyuge, hijo, padre, hermano, etc.",
   "Tipo de documento (TD)": "Mayores de 18 años: C.C. o C.E. Menores: registro civil (R.C.), tarjeta de identidad (T.I.) o NUIP (M.E.).",

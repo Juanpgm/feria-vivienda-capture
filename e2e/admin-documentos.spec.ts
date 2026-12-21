@@ -61,7 +61,7 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await modal.getByLabel("Número de documento", ex).fill(DOC);
   await modal.getByRole("button", { name: "Continuar" }).click();
   await autorizar(page);
-  await llenarTitular(page, { nombres: "PRUEBA E2E", apellidos: "Documentos", condiciones: ["Persona vinculada al sector de la salud"] });
+  await llenarTitular(page, { nombre: "PRUEBA E2E Documentos", condiciones: ["Persona vinculada al sector de la salud"] });
   await fotos(page);
   await page.getByRole("button", { name: "Siguiente", ...ex }).click();
   await page.getByRole("button", { name: "+ Agregar integrante" }).click();

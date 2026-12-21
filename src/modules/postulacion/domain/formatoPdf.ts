@@ -130,7 +130,8 @@ export function operacionesFormato(p: EntradaFormato): Operacion[] {
   t("K5:T5", p.radicado, { desde: 400, tam: 9, negrita: true });
 
   // 1. Datos del solicitante
-  t("A7:I7", s.nombres, { desde: 52 });
+  // Records from before the single name field carry both; a single name goes whole in the NOMBRES box (no guessed split).
+  t("A7:I7", s.nombres ?? s.nombre_completo, { desde: 52 });
   t("J7:T7", s.apellidos, { desde: 315 });
   t("C8:F9", s.tipo_documento === "ce" ? `C.E. ${str(s.numero_documento)}` : s.numero_documento, { centro: true });
   t("I8:N9", s.lugar_expedicion_nombre);

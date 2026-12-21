@@ -19,7 +19,7 @@ import { validarSecciones, type Valores } from "../domain/armar";
 import { ESTADOS_POSTULACION } from "../domain/catalogos";
 import { SIGUIENTES_PASOS, SIGUIENTES_PASOS_TITULO } from "../domain/texto";
 import type { Seccion } from "../domain/schema";
-import { valoresIniciales } from "../domain/formulario";
+import { migrarBorrador, valoresIniciales } from "../domain/formulario";
 import { CONVOCATORIA_POR_DEFECTO, PERFILES } from "../domain/requisitos";
 import { enfocarCampo, pasoDeCampo, PorCompletar } from "./PorCompletar";
 import { BarraAvance } from "./Progreso";
@@ -53,7 +53,7 @@ export function FormularioPostulacion({ uid, documento, tipoDocumento, publico, 
     Promise.resolve()
       .then(() => get<Borrador>(claveBorrador(uid, documento)))
       .catch(() => undefined)
-      .then((b) => setInicial(b ? { ...b, valores: { ...valoresIniciales(documento, tipoDocumento), ...b.valores } } : nuevo()));
+      .then((b) => setInicial(b ? { ...b, valores: migrarBorrador({ ...valoresIniciales(documento, tipoDocumento), ...b.valores }) } : nuevo()));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `nuevo` only reads these same props
   }, [uid, documento, tipoDocumento, edicion]);
   if (!inicial) return <p role="status">Cargando…</p>;
@@ -218,7 +218,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
         return;
       }
       const s = v.solicitante;
-      setResultado({ id: j.id, radicado: j.radicado, nombre: `${s.nombres} ${s.apellidos}`, en: new Date().toISOString(), carga: j.carga?.token, documentos: PERFILES[CONVOCATORIA_POR_DEFECTO.perfil_documentos ?? ""]?.modalidades.includes(String(v.postulacion.modalidad)) === true });
+      setResultado({ id: j.id, radicado: j.radicado, nombre: String(s.nombre_completo), en: new Date().toISOString(), carga: j.carga?.token, documentos: PERFILES[CONVOCATORIA_POR_DEFECTO.perfil_documentos ?? ""]?.modalidades.includes(String(v.postulacion.modalidad)) === true });
     } catch (e) {
       setAviso((e as Error).message);
     } finally {

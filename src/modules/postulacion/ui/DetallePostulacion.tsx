@@ -141,7 +141,7 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
         id="sec-solicitante"
         titulo="1. Datos del solicitante (jefe del hogar)"
         filas={[
-          ["Nombres", s.nombres], ["Apellidos", s.apellidos], ["Lugar de expedición", s.lugar_expedicion_nombre], ["Fecha de expedición", s.fecha_expedicion],
+          ["Nombre completo", s.nombre_completo], ["Lugar de expedición", s.lugar_expedicion_nombre], ["Fecha de expedición", s.fecha_expedicion],
           ["Fecha de nacimiento", s.fecha_nacimiento], ["Lugar de nacimiento", s.lugar_nacimiento_nombre], ["Género", s.genero === "otro" ? `Otro: ${texto(s.genero_otro)}` : de(GENEROS_SOLICITANTE, s.genero)],
           ["Ocupación", de(OCUPACIONES_SOLICITANTE, s.ocupacion)], ["Ingreso mensual", dinero(s.ingreso_mensual)],
           ...(s.ocupacion === "empleado" ? ([["Empresa", s.empresa], ["Teléfono empresa", s.telefono_empresa]] as Fila[]) : []),

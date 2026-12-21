@@ -46,7 +46,7 @@ test("a staff member creates an incomplete postulación: it cannot be validated 
   await modal.getByRole("button", { name: "Continuar" }).click();
   await autorizar(page);
   // All titular data is required; the REAL geocoder of the Alcaldía locates the address (barrio, estrato, coordinates).
-  await llenarTitular(page, { nombres: "PRUEBA E2E", apellidos: "Postulación Uno" });
+  await llenarTitular(page, { nombre: "PRUEBA E2E Postulación Uno" });
   await expect(page.getByText("Ubicamos la dirección en el barrio Santa Isabel (geocodificador de la Alcaldía)", { exact: false })).toBeVisible();
   await fotos(page);
   await page.getByRole("button", { name: "Siguiente", ...ex }).click();
@@ -101,7 +101,7 @@ test("a person already in a household cannot be listed as a member of another po
   await modal.getByLabel("Número de documento", ex).fill(DOC.replace("99900001", "99900002"));
   await modal.getByRole("button", { name: "Continuar" }).click();
   await autorizar(page);
-  await llenarTitular(page, { nombres: "PRUEBA E2E", apellidos: "Postulación Dos" });
+  await llenarTitular(page, { nombre: "PRUEBA E2E Postulación Dos" });
   await fotos(page);
   await page.getByRole("button", { name: "Siguiente", ...ex }).click();
   await page.getByRole("button", { name: "+ Agregar integrante" }).click();
