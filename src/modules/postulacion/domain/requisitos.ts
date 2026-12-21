@@ -8,7 +8,7 @@
 // The person is part of the code (`cedula_miembro_<documento>`), as in the SVSH.
 import { calcularEdad } from "@/modules/composicion/domain/derivaciones";
 import { fechaBogota } from "@/shared/tiempo";
-import { CONDICIONES_ESPECIALES } from "./catalogos";
+import { CONDICIONES_ESPECIALES, MODALIDADES } from "./catalogos";
 import type { Faltante } from "./faltantes";
 
 export type Convocatoria = {
@@ -18,7 +18,7 @@ export type Convocatoria = {
   apertura: string;
   cierre: string;
   perfil_documentos: string | null;
-  /** When true, a missing mandatory document blocks the validation. Off by default: documents are received but not demanded. */
+  /** When true, a missing mandatory document blocks the validation. Without a stored convocatoria it is on; a stored one carries its own switch. */
   exigir_documentos?: boolean;
   /** No real dates: nothing is measured against an opening or a closing. Only the default convocatoria sets it. */
   sin_fechas?: boolean;
@@ -29,8 +29,8 @@ export const VIGENCIA_386 = "2026-10-28";
 export const usa386 = (c: Convocatoria) => (c.expedicion ?? c.apertura) > VIGENCIA_386;
 
 /**
- * What applies while no convocatoria is stored: the documents of the profile are offered and received, with no
- * deadlines and none demanded, so a postulación is never held back by them. Setting a convocatoria replaces it.
+ * What applies while no convocatoria is stored: the documents of the profile are asked for every modality and a
+ * missing one keeps the postulación incomplete, with no deadlines. Setting a convocatoria replaces it.
  */
 export const CONVOCATORIA_POR_DEFECTO: Convocatoria = {
   nombre: "",
@@ -38,7 +38,7 @@ export const CONVOCATORIA_POR_DEFECTO: Convocatoria = {
   apertura: "2026-10-29",
   cierre: "9999-12-31",
   perfil_documentos: "vivienda_nueva_damnificados",
-  exigir_documentos: false,
+  exigir_documentos: true,
   sin_fechas: true,
 };
 
@@ -58,9 +58,9 @@ export type Requisito = {
   persona: string;
 };
 
-type Persona = { numero_documento?: unknown; fecha_nacimiento?: unknown; ocupacion?: unknown; condiciones_especiales?: unknown; parentesco?: unknown };
+type Persona = { numero_documento?: unknown; fecha_nacimiento?: unknown; ocupacion?: unknown; condiciones_especiales?: unknown; condicion_otra?: unknown; parentesco?: unknown };
 type Registro = {
-  solicitante: Persona & { sisben?: unknown; sisben_grupo?: unknown };
+  solicitante: Persona & { sisben?: unknown; sisben_grupo?: unknown; nombre_completo?: unknown };
   hogar: { integrantes: readonly (Persona & { nombres_apellidos?: unknown })[] };
   postulacion: { modalidad: string; recursos?: Partial<Record<string, { valor?: number | null } | undefined>> };
 };
@@ -135,7 +135,8 @@ const SOPORTES: readonly (readonly [readonly string[], string, string, Opcion?])
 ];
 
 /** Profile -> the modalities of this app it covers. The requirements themselves are `requisitosPara`. */
-export const PERFILES: Record<string, { modalidades: readonly string[] }> = { vivienda_nueva_damnificados: { modalidades: ["1"] } };
+/** For now every modality asks for the same documents, so the profile covers all of them. */
+export const PERFILES: Record<string, { modalidades: readonly string[] }> = { vivienda_nueva_damnificados: { modalidades: Object.keys(MODALIDADES) } };
 
 const esFecha = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 function etiquetaIdentidad(p: Persona, hoy: string) {
@@ -161,14 +162,23 @@ function ingresos(p: Persona, sufijo: string, nombre: string, persona: string): 
 
 function soportes(p: Persona, sufijo: string, nombre: string, persona: string): Requisito[] {
   const suyas = Array.isArray(p.condiciones_especiales) ? (p.condiciones_especiales as string[]) : [];
-  return SOPORTES.flatMap(([de, tipo, etiqueta, otra]) => {
+  // «Otro»: the person wrote which one; its support is asked like the rest, naming it.
+  const cual = String(p.condicion_otra ?? "").trim();
+  const deOtro = suyas.includes("otro") && cual ? [requisito(`soporte_condicion_otro${sufijo}`, `Soporte de la condición «${cual}» de ${nombre}`, [{ tipo: `soporte_condicion_otro${sufijo}`, etiqueta: "Soporte de la condición especial" }], null, `Declaró otra condición: ${cual}`, persona)] : [];
+  return [...SOPORTES.flatMap(([de, tipo, etiqueta, otra]) => {
     const declarada = de.find((cond) => suyas.includes(cond));
     if (!declarada) return [];
     const opciones = [{ tipo, etiqueta }, ...(otra ? [otra] : [])].map((o) => ({ ...o, tipo: o.tipo + sufijo }));
     return [requisito(tipo + sufijo, `${etiqueta} de ${nombre}`, opciones, null, `Declaró: ${CONDICIONES_ESPECIALES[declarada as keyof typeof CONDICIONES_ESPECIALES] ?? declarada}`, persona)];
-  });
+  }), ...deOtro];
 }
 
+/** Display name of each person of the checklist, keyed like `Requisito.persona` (the applicant by document number, each member by their key). */
+export function nombresPersonas(r: Registro): Record<string, string> {
+  const nombres: Record<string, string> = { [String(r.solicitante.numero_documento ?? "titular")]: String(r.solicitante.nombre_completo ?? "").trim() };
+  llavesIntegrantes(r.hogar.integrantes).forEach((llave, i) => (nombres[llave] = String(r.hogar.integrantes[i].nombres_apellidos ?? "").trim() || `Integrante ${i + 1}`));
+  return nombres;
+}
 /** The requirements of this record. Empty without a convocatoria under the 386, without a profile, or for a modality the profile does not cover. */
 export function requisitosPara(r: Registro, c: Convocatoria | null, hoy: string = fechaBogota()): Requisito[] {
   const perfil = c?.perfil_documentos ? PERFILES[c.perfil_documentos] : undefined;

@@ -22,7 +22,7 @@ export function PanelConvocatoria({ inicial }: { inicial: Convocatoria | null })
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(Object.values((j.campos ?? {}) as Record<string, string[]>)[0]?.[0] ?? j.error ?? "No se pudo guardar. Intente de nuevo.");
       if (!convocatoria) setV(VACIA);
-      setMensaje({ ok: true, texto: convocatoria ? "Convocatoria guardada." : "Convocatoria retirada: no se exigen documentos." });
+      setMensaje({ ok: true, texto: convocatoria ? "Convocatoria guardada." : "Convocatoria retirada: se exigen los documentos de siempre, sin fechas." });
     } catch (e) {
       setMensaje({ ok: false, texto: (e as Error).message });
     } finally {
@@ -54,7 +54,7 @@ export function PanelConvocatoria({ inicial }: { inicial: Convocatoria | null })
       <label className="flex flex-col gap-1 text-sm font-semibold">
         Lista de documentos exigidos
         <select value={v.perfil_documentos} onChange={(e) => setV((a) => ({ ...a, perfil_documentos: e.target.value }))} className={controlClass}>
-          <option value="">Ninguna (no se exigen documentos)</option>
+          <option value="">Ninguna (se exigen los documentos, sin fechas)</option>
           {Object.keys(PERFILES).map((p) => (
             <option key={p} value={p}>{ETIQUETAS_PERFIL[p] ?? p}</option>
           ))}

@@ -16,7 +16,7 @@ Si alguna falla, la lista queda vacía y la postulación sigue su curso sin docu
 
 Mientras no haya convocatoria guardada, feria-vivienda ofrece igual la lista del perfil (modalidad 1): sin fechas ni plazos, sin exigir nada y como último paso opcional del formulario. Guardar una convocatoria la reemplaza.
 
-En feria-vivienda la convocatoria tiene además el interruptor `exigir_documentos`, apagado por defecto. Apagado, los documentos se reciben y se muestran en la lista, pero un requisito pendiente no impide validar. Encendido, aplica el efecto de la sección 3.
+En feria-vivienda la convocatoria tiene además el interruptor `exigir_documentos`, encendido cuando no hay convocatoria guardada (una guardada trae su propio valor). Apagado, los documentos se reciben y se muestran en la lista, pero un requisito pendiente no impide validar. Encendido, aplica el efecto de la sección 3.
 
 El único perfil definido es `vivienda_nueva_damnificados`. En feria-vivienda se aplica a la modalidad 1 (adquisición de vivienda nueva); este vínculo es un supuesto pendiente de confirmar.
 

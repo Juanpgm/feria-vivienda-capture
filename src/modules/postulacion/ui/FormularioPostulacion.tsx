@@ -36,6 +36,14 @@ const PASOS = [
   { id: "subsidio", corto: "Vivienda y recursos", titulo: "Subsidio y cierre financiero", descripcion: "El subsidio que solicita, el proyecto y el dinero con que cuenta. Al final declara y firma.", minutos: 4, secciones: ["postulacion", "declaracion", "firma"] },
 ] as const satisfies readonly { id: string; corto: string; titulo: string; descripcion: string; minutos: number; secciones: readonly Seccion[] }[];
 
+/**
+ * Fourth step: the documents of each person. They go straight to the record, so it only opens once the record exists:
+ * on edit it is a step of the form, on a new postulación it is shown (locked) and opens on the receipt, after sending.
+ */
+const PASO_DOCUMENTOS = { id: "documentos", corto: "Documentos", titulo: "Documentos de la postulación", descripcion: "Los documentos de cada persona del hogar. Se guardan al instante: no hace falta enviar nada más.", minutos: 5, secciones: [] as readonly Seccion[] };
+const PASOS_VISIBLES: readonly { id: string; corto: string; titulo: string; descripcion: string; minutos: number; secciones: readonly Seccion[] }[] = [...PASOS, PASO_DOCUMENTOS];
+const INDICE_DOCUMENTOS = PASOS.length;
+
 type Borrador = { id: string; paso: number; maximo: number; valores: Valores; guardado_en: string };
 const claveBorrador = (uid: string, documento: string) => `postulacion:${uid}:${documento}`;
 
@@ -45,7 +53,7 @@ type Resultado = { id: string; radicado: string; nombre: string; en: string; car
 
 /** Loads the device draft for this document (a blank one otherwise), then mounts the form. */
 export function FormularioPostulacion({ uid, documento, tipoDocumento, publico, edicion }: { uid: string; documento: string; tipoDocumento?: string; publico: boolean; edicion?: Edicion }) {
-  const nuevo = (): Borrador => ({ id: crypto.randomUUID(), paso: 0, maximo: edicion ? PASOS.length - 1 : 0, valores: edicion?.valores ?? valoresIniciales(documento, tipoDocumento), guardado_en: "" });
+  const nuevo = (): Borrador => ({ id: crypto.randomUUID(), paso: 0, maximo: edicion ? INDICE_DOCUMENTOS : 0, valores: edicion?.valores ?? valoresIniciales(documento, tipoDocumento), guardado_en: "" });
   const [inicial, setInicial] = useState<Borrador | null>(() => (edicion ? nuevo() : null));
   useEffect(() => {
     if (edicion) return;
@@ -81,10 +89,9 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
   }
   const terminado = useRef(false);
   const enviandoRef = useRef(false); // a double tap must not send twice
-  const paso = PASOS[indice];
+  const paso = PASOS_VISIBLES[indice];
   // On edit the consent, declaration and signature already exist; photos are optional replacements.
-  // On edit the consent, declaration and signature already exist; photos are optional replacements.
-  const seccionesDe = (i: number) => (edicion ? PASOS[i].secciones.filter((s) => s !== "consentimiento" && s !== "declaracion" && s !== "firma" && s !== "documentos") : PASOS[i].secciones) as Seccion[];
+  const seccionesDe = (i: number) => (edicion ? PASOS_VISIBLES[i].secciones.filter((s) => s !== "consentimiento" && s !== "declaracion" && s !== "firma" && s !== "documentos") : PASOS_VISIBLES[i].secciones) as Seccion[];
   const secciones = seccionesDe(indice);
 
   const resolver: Resolver<FieldValues> = async (valores) => {
@@ -136,7 +143,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
    * complete; the first incomplete one is opened instead. Going back is always allowed.
    */
   async function irA(i: number) {
-    if (i > indice) {
+    if (i > indice && i < INDICE_DOCUMENTOS) {
       if (!(await trigger())) {
         setAviso("Complete esta sección antes de continuar.");
         requestAnimationFrame(() => document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus());
@@ -213,8 +220,10 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
       terminado.current = true;
       await Promise.resolve().then(() => Promise.all([del(claveBorrador(uid, documento)), descartarFotos(inicial.id)])).catch(() => undefined);
       if (edicion) {
-        router.push(`/postulaciones/${edicion.id}`);
+        // Saved: stay in the form and open the documents, whose checklist now follows the saved data.
+        form.reset(getValues());
         router.refresh();
+        ir(INDICE_DOCUMENTOS);
         return;
       }
       const s = v.solicitante;
@@ -237,14 +246,16 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
         <div className="sticky top-0 z-10 -mx-4 mb-6 border-b border-border bg-bg/95 px-4 pb-3 pt-2 backdrop-blur md:-mx-6 md:px-6">
           <nav aria-label="Pasos de la postulación" className="mb-2">
             <ol className="flex items-start">
-              {PASOS.map((p, i) => {
+              {PASOS_VISIBLES.map((p, i) => {
                 const hecho = i < indice;
                 const actual = i === indice;
+                const bloqueado = !edicion && i === INDICE_DOCUMENTOS;
                 return (
                   <li key={p.id} className="flex flex-1 items-start last:flex-none">
                     <button
                       type="button"
-                      disabled={i > maximo || enviando}
+                      disabled={i > maximo || enviando || bloqueado}
+                      title={bloqueado ? "Se habilita al enviar la postulación" : undefined}
                       aria-current={actual ? "step" : undefined}
                       onClick={() => void irA(i)}
                       className="group flex min-h-11 items-center gap-2 rounded-lg px-1 text-left disabled:cursor-not-allowed"
@@ -261,7 +272,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
                       </span>
                       <span className={`text-xs leading-tight sm:text-sm ${actual ? "font-bold text-primary-strong" : hecho ? "font-semibold text-text" : "sr-only text-muted sm:not-sr-only"}`}>{p.corto}</span>
                     </button>
-                    {i < PASOS.length - 1 && <span aria-hidden="true" className={`mx-1 mt-[1.35rem] h-0.5 min-w-3 flex-1 rounded-full ${i < indice ? "bg-primary" : "bg-border"}`} />}
+                    {i < PASOS_VISIBLES.length - 1 && <span aria-hidden="true" className={`mx-1 mt-[1.35rem] h-0.5 min-w-3 flex-1 rounded-full ${i < indice ? "bg-primary" : "bg-border"}`} />}
                   </li>
                 );
               })}
@@ -273,12 +284,22 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
           {edicion && <PorCompletar alIr={irACampo} />}
           <header className="mb-8 border-l-4 border-accent pl-4">
             {edicion && <p className="mb-1 text-sm font-semibold text-muted">Editando la postulación {edicion.radicado}</p>}
-            <p className="text-sm font-semibold text-primary">Paso {indice + 1} de {PASOS.length}, unos {paso.minutos} minutos</p>
+            <p className="text-sm font-semibold text-primary">Paso {indice + 1} de {edicion ? PASOS_VISIBLES.length : PASOS.length}, unos {paso.minutos} minutos</p>
             <h2 className="mt-1 text-2xl font-bold text-primary-strong sm:text-3xl">{paso.titulo}</h2>
             <p className="mt-2 max-w-prose text-muted">{paso.descripcion}</p>
           </header>
 
-          <form noValidate onSubmit={(e) => e.preventDefault()} className="pb-10">
+          {edicion && indice === INDICE_DOCUMENTOS && (
+            <div className="flex flex-col gap-4 pb-10">
+              {form.formState.isDirty && (
+                <p role="status" className="rounded-lg border border-warning-text/40 bg-surface p-3 text-sm">
+                  Tiene cambios sin guardar. Esta lista se arma con los datos ya guardados: vuelva al paso 3 y use «Guardar y continuar» para actualizarla.
+                </p>
+              )}
+              <ListaDocumentos id={edicion.id} />
+            </div>
+          )}
+          <form noValidate onSubmit={(e) => e.preventDefault()} className={indice === INDICE_DOCUMENTOS ? "hidden" : "pb-10"}>
             {indice === 0 && recuperado && (
               <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-3 text-sm">
                 <span>Se recuperó lo que escribió antes en este equipo para este documento.</span>
@@ -298,12 +319,14 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
           </Button>
           {indice < PASOS.length - 1 ? (
             <Button onClick={siguiente} className="px-6">Siguiente</Button>
-          ) : (
+          ) : indice === PASOS.length - 1 ? (
             <Button onClick={enviar} disabled={enviando} className="px-6">
-              {enviando ? "Enviando…" : edicion ? "Guardar cambios" : "Enviar postulación"}
+              {enviando ? "Enviando…" : edicion ? "Guardar y continuar" : "Enviar postulación"}
             </Button>
+          ) : (
+            <Button onClick={() => { router.push(`/postulaciones/${edicion!.id}`); router.refresh(); }} className="px-6">Finalizar</Button>
           )}
-          {edicion && (
+          {edicion && indice !== INDICE_DOCUMENTOS && (
             <Link href={`/postulaciones/${edicion.id}`} className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2">
               Cancelar
             </Link>
@@ -380,7 +403,7 @@ function Confirmacion({ r, publico }: { r: Resultado; publico: boolean }) {
       <QrPostulacion id={r.id} radicado={r.radicado} />
       {conDocumentos && (
         <section aria-labelledby="conf-documentos" className="flex flex-col gap-3">
-          <h3 id="conf-documentos" className="text-lg font-bold text-primary-strong">Paso 4: documentos de la postulación (opcional)</h3>
+          <h3 id="conf-documentos" className="text-lg font-bold text-primary-strong">Paso 4: documentos de la postulación</h3>
           {publico && <p className="text-sm text-muted">Puede adjuntarlos ahora, durante la próxima hora. Los que falten los recibe un funcionario en el punto de atención.</p>}
           <ListaDocumentos id={r.id} carga={r.carga} />
         </section>

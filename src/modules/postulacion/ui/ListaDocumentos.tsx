@@ -15,7 +15,7 @@ import type { EstadoRequisito, ItemChequeo } from "../domain/requisitos";
 import { VisorDocumento, type RevisionVista } from "./VisorDocumento";
 
 type Documento = { id_documento: string; tipo: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean; revision?: RevisionVista | null };
-type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string; exigir_documentos?: boolean } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean; puede_revisar?: boolean };
+type Chequeo = { exigir_documentos?: boolean; personas?: Record<string, string>; convocatoria: { nombre: string; apertura: string; cierre: string; exigir_documentos?: boolean } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean; puede_revisar?: boolean };
 type Confirmando = { accion: "eliminar" | "reemplazar"; d: Documento; q: ItemChequeo };
 type Abierto = { id_documento: string; titulo: string; url: string; mime: string };
 
@@ -25,8 +25,12 @@ const ESTADOS: Record<EstadoRequisito, { texto: string }> = {
   sin_fecha: { texto: "Falta la fecha de expedición" },
   vencido: { texto: "Fecha vencida" },
 };
-/** Heading of a group: the household, the applicant, or a member (their name is already in each requirement). */
-const titulo = (persona: string, suyos: ItemChequeo[]) => (persona === "hogar" ? "Hogar" : `${suyos.some((q) => q.codigo.endsWith("_titular")) ? "Titular" : "Integrante"} · ${persona}`);
+/** Group heading: the person's name first, and below it, dimmer, their role and document number. The household has only its title. */
+function encabezado(persona: string, suyos: ItemChequeo[], nombre?: string) {
+  if (persona === "hogar") return { titulo: "Hogar", detalle: "" };
+  const rol = suyos.some((q) => q.codigo.endsWith("_titular")) ? "Titular" : "Integrante";
+  return nombre ? { titulo: nombre, detalle: `${rol} · ${persona}` } : { titulo: rol, detalle: persona };
+}
 const TIPOS_ACEPTADOS = Object.keys(EXTENSIONES).join(",");
 
 export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
@@ -128,18 +132,22 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       <p className="text-sm text-muted">
         {datos.convocatoria && <>Convocatoria {datos.convocatoria.nombre}, cierra el {datos.convocatoria.cierre}. </>}
         Archivos PDF, JPG o PNG de máximo 10 MB.
-        {!datos.convocatoria?.exigir_documentos && <> Adjuntarlos es opcional: lo que falte se puede entregar en el punto de atención.</>}
+        {!datos.exigir_documentos && <> Adjuntarlos es opcional: lo que falte se puede entregar en el punto de atención.</>}
       </p>
       <p role="status" className={`font-semibold ${pendientes ? "text-warning-text" : "text-success"}`}>
         {pendientes ? `Faltan ${pendientes} documento(s) obligatorios.` : "Todos los documentos obligatorios están adjuntos."}
-        {!!pendientes && !datos.convocatoria?.exigir_documentos && <span className="font-normal text-muted"> Por ahora no impiden validar la postulación.</span>}
+        {!!pendientes && !datos.exigir_documentos && <span className="font-normal text-muted"> Por ahora no impiden validar la postulación.</span>}
       </p>
       {error && <p role="alert" className="font-medium text-danger">{error}</p>}
       {personas.map((persona) => {
         const suyos = datos.requisitos.filter((q) => q.persona === persona);
+        const { titulo, detalle } = encabezado(persona, suyos, datos.personas?.[persona]);
         return (
-          <section key={persona} aria-label={titulo(persona, suyos)} className="flex flex-col gap-1.5">
-            <h3 className="text-sm font-semibold text-muted">{titulo(persona, suyos)}</h3>
+          <section key={persona} aria-label={detalle ? `${titulo}, ${detalle}` : titulo} className="flex flex-col gap-1.5">
+            <div>
+              <h3 className="font-semibold leading-tight">{titulo}</h3>
+              {detalle && <p className="text-sm text-muted/80">{detalle}</p>}
+            </div>
             <ul className="divide-y divide-border rounded-lg border border-border px-4">
               {suyos.map((q) => {
                 const k = q.codigo;

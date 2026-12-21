@@ -12,6 +12,6 @@ export function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
     if (!idValido(id)) return respuesta(404, { error: "Postulación no encontrada" });
     const sesion = await accesoCarga(req, id);
     const c = await chequeo(id);
-    return respuesta(200, sesion ? { ...c, puede_revisar: tieneRol(sesion.rol, "admin") } : { convocatoria: c.convocatoria, requisitos: c.requisitos, editable: c.editable });
+    return respuesta(200, sesion ? { ...c, puede_revisar: tieneRol(sesion.rol, "admin") } : { convocatoria: c.convocatoria, exigir_documentos: c.exigir_documentos, requisitos: c.requisitos, personas: c.personas, editable: c.editable });
   });
 }

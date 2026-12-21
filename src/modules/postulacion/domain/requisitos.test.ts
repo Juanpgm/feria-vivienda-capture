@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calcularFaltantes } from "./faltantes";
-import { CONVOCATORIA_POR_DEFECTO, estadoRequisito, faltantesDocumentos, fueraDeTermino, listaDeChequeo, requisitosPara, usa386, type Convocatoria, type DocumentoVigente } from "./requisitos";
+import { MODALIDADES } from "./catalogos";
+import { CONVOCATORIA_POR_DEFECTO, estadoRequisito, faltantesDocumentos, fueraDeTermino, listaDeChequeo, nombresPersonas, requisitosPara, usa386, type Convocatoria, type DocumentoVigente } from "./requisitos";
 
 const convocatoria: Convocatoria = { nombre: "Damnificados 2026", expedicion: "2026-11-02", apertura: "2026-11-10", cierre: "2026-12-10", perfil_documentos: "vivienda_nueva_damnificados" };
 const HOY = "2026-11-20";
@@ -27,11 +28,16 @@ describe("usa386", () => {
 });
 
 describe("requisitosPara (same codes, numerals and options as the SVSH requirements_for)", () => {
-  it("is empty without a convocatoria, without a profile, before the 386 or for another modality", () => {
+  it("is empty without a convocatoria, without a profile, before the 386 or for a modality that does not exist", () => {
     expect(lista(registro(), null)).toEqual([]);
     expect(lista(registro(), { ...convocatoria, perfil_documentos: null })).toEqual([]);
     expect(lista(registro(), { ...convocatoria, expedicion: "2024-05-01" })).toEqual([]);
-    expect(lista(registro({ modalidad: "4" }))).toEqual([]);
+    expect(lista(registro({ modalidad: "99" }))).toEqual([]);
+  });
+
+  it("asks the same documents for every modality of the format", () => {
+    const base = lista(registro()).map((q) => q.codigo);
+    for (const m of Object.keys(MODALIDADES)) expect(lista(registro({ modalidad: m })).map((q) => q.codigo)).toEqual(base);
   });
 
   it("a single applicant: identity, then the five household requirements, in the SVSH order", () => {
@@ -156,10 +162,10 @@ describe("estadoRequisito", () => {
 
 describe("the default convocatoria (nothing stored)", () => {
   const propiedad = req("propiedad_inmueble_afectado");
-  it("asks the same documents as a convocatoria of the profile, and demands none", () => {
+  it("asks the same documents as a convocatoria of the profile, for every modality, and demands them", () => {
     expect(requisitosPara(registro(), CONVOCATORIA_POR_DEFECTO, HOY).map((q) => q.codigo)).toEqual(lista(registro()).map((q) => q.codigo));
-    expect(CONVOCATORIA_POR_DEFECTO.exigir_documentos).toBeFalsy();
-    expect(requisitosPara(registro({ modalidad: "4" }), CONVOCATORIA_POR_DEFECTO, HOY)).toEqual([]);
+    expect(CONVOCATORIA_POR_DEFECTO.exigir_documentos).toBe(true);
+    expect(requisitosPara(registro({ modalidad: "5" }), CONVOCATORIA_POR_DEFECTO, HOY).map((q) => q.codigo)).toEqual(lista(registro()).map((q) => q.codigo));
   });
   it("has no dates to measure against: a document with a deadline is attached with or without issue date", () => {
     expect(estadoRequisito(propiedad, [doc("folio_matricula")], CONVOCATORIA_POR_DEFECTO, HOY)).toBe("adjunto");
@@ -194,5 +200,35 @@ describe("faltantes with documents", () => {
     const completo = { solicitante: {}, hogar: { integrantes: [] }, postulacion: { modalidad: "4" as const, obligacion: null, proyecto: null, fuentes: [], recursos: {} } };
     expect(calcularFaltantes(completo, [{ ruta: "documentos.x", etiqueta: "X" }]).at(-1)).toEqual({ ruta: "documentos.x", etiqueta: "X" });
     expect(calcularFaltantes(completo)).toEqual(calcularFaltantes(completo, []));
+  });
+});
+
+describe("name of each person of the checklist", () => {
+  const reg = (integrantes: object[]) => ({
+    solicitante: { numero_documento: "1144555666", nombre_completo: "Ana Gómez" },
+    hogar: { integrantes },
+    postulacion: { modalidad: "1" },
+  });
+  it("is keyed like the `persona` of the requirements: the applicant by document, each member by document or position", () => {
+    const n = nombresPersonas(reg([{ numero_documento: "1100000001", nombres_apellidos: "LUIS PEREZ" }, { numero_documento: "AB1", nombres_apellidos: "SARA PEREZ" }, { numero_documento: "1100000001" }]));
+    expect(n).toEqual({ "1144555666": "Ana Gómez", "1100000001": "LUIS PEREZ", pos2: "SARA PEREZ", pos3: "Integrante 3" });
+  });
+  it("every group shown on screen has a name key, so no heading is left with only a number", () => {
+    const r = reg([{ numero_documento: "1100000001", nombres_apellidos: "LUIS PEREZ", ocupacion: "empleado" }]);
+    const personas = [...new Set(requisitosPara(r as never, convocatoria, HOY).map((q) => q.persona))].filter((p) => p !== "hogar");
+    for (const p of personas) expect(Object.keys(nombresPersonas(r))).toContain(p);
+  });
+});
+
+describe("support of a condition the person names as «Otro»", () => {
+  it("asks for a support that carries what they wrote, for the applicant and for each member that declares it", () => {
+    const r = registro({ integrantes: [{ ...hijo, condiciones_especiales: ["otro"], condicion_otra: "Cuidador de familiar" }] });
+    const sol = { ...r.solicitante, condiciones_especiales: ["otro"], condicion_otra: "Líder comunitario" };
+    const l = lista({ ...r, solicitante: sol });
+    expect(l.find((q) => q.codigo === "soporte_condicion_otro")).toMatchObject({ etiqueta: "Soporte de la condición «Líder comunitario» de titular", persona: "1144555666", obligatorio: true, opciones: [{ tipo: "soporte_condicion_otro" }] });
+    expect(l.find((q) => q.codigo === "soporte_condicion_otro_miembro_1100000001")).toMatchObject({ etiqueta: "Soporte de la condición «Cuidador de familiar» de LUIS PEREZ", persona: "1100000001" });
+  });
+  it("asks for nothing when nobody picked it", () => {
+    expect(codigos(registro()).some((c) => c.startsWith("soporte_condicion_otro"))).toBe(false);
   });
 });

@@ -14,7 +14,7 @@ import { borrarObjeto, firmarLectura, firmarSubida, leerObjeto, SUBIDA_SEGUNDOS 
 import { isoBogota } from "@/shared/tiempo";
 import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento, type RevisionPedida } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
-import { CONVOCATORIA_POR_DEFECTO, faltantesDocumentos, fueraDeTermino, listaDeChequeo, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
+import { CONVOCATORIA_POR_DEFECTO, faltantesDocumentos, fueraDeTermino, listaDeChequeo, nombresPersonas, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
 import { leerConfig, refConfig } from "./config";
 import { COLECCION, PostulacionError, type Actor } from "./postulaciones.repo";
 
@@ -72,7 +72,9 @@ export async function chequeo(id: string) {
   }));
   return {
     convocatoria: c.sin_fechas ? null : { nombre: c.nombre, apertura: c.apertura, cierre: c.cierre, exigir_documentos: c.exigir_documentos === true },
+    exigir_documentos: c.exigir_documentos === true,
     requisitos: listaDeChequeo(d as never, documentos, c, String(d.fecha_bogota)),
+    personas: nombresPersonas(d as never),
     documentos,
     editable: d.estado !== "valido",
   };

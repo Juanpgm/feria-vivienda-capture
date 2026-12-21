@@ -46,7 +46,6 @@ vi.mock("./postulaciones.repo", () => ({
 }));
 
 import { leerMeta } from "../domain/documento";
-import { calcularFaltantes } from "../domain/faltantes";
 import { chequeo, confirmarDocumento, eliminarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, revisarDocumento } from "./documentos.repo";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -92,8 +91,10 @@ describe("documents received but not demanded (the default of a convocatoria)", 
 
 describe("without a convocatoria (the default of the app)", () => {
   beforeEach(() => void store.set("configuracion/postulaciones", { habilitado: true }));
-  it("documents are offered and received with no dates or deadlines, and never enter the faltantes", async () => {
-    expect(await recalcularFaltantes(A)).toEqual(calcularFaltantes(registro("111") as never));
+  it("documents are asked with no dates or deadlines, and a missing one keeps the postulación incomplete", async () => {
+    const antes = (await recalcularFaltantes(A))!.map((f) => f.ruta);
+    expect(antes).toContain("documentos.cedula_titular");
+    expect(antes).toContain("documentos.certificado_vecindad");
     const c = await chequeo(A);
     expect(c.convocatoria).toBeNull();
     expect(c.requisitos.map((q) => q.codigo)).toContain("cedula_titular");
@@ -104,7 +105,9 @@ describe("without a convocatoria (the default of the app)", () => {
     const despues = await chequeo(A);
     expect(despues.requisitos.find((q) => q.codigo === "certificado_vecindad")).toMatchObject({ estado: "adjunto" });
     expect(despues.documentos[0]).toMatchObject({ tipo: "certificado_vecindad", fuera_de_termino: false });
-    expect((await recalcularFaltantes(A))!.some((f) => f.ruta.startsWith("documentos."))).toBe(false);
+    const despuesFaltantes = (await recalcularFaltantes(A))!.map((f) => f.ruta);
+    expect(despuesFaltantes).not.toContain("documentos.certificado_vecindad"); // delivered
+    expect(despuesFaltantes).toContain("documentos.cedula_titular"); // still missing
   });
   it("only for the modality the profile covers, and only the types it asks", async () => {
     await expect(prepararDocumento(A, meta("cedula_miembro_222"), null)).rejects.toMatchObject({ status: 422 });

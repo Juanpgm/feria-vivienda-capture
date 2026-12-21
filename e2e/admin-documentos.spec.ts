@@ -280,11 +280,11 @@ test("with the demand turned off, a missing document is shown but no longer bloc
   await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
 });
 
-test("with no convocatoria at all the documents are still offered, optional and without dates", async ({ page }) => {
+test("with no convocatoria at all the documents are still asked, demanded and without dates", async ({ page }) => {
   await page.goto("/admin/postulaciones");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Retirar convocatoria" }).click();
-  await expect(page.getByText("Convocatoria retirada: no se exigen documentos.", ex)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Convocatoria retirada: se exigen los documentos de siempre, sin fechas.", ex)).toBeVisible({ timeout: 20_000 });
 
   await page.goto(detalle);
   await abrirDocumentos(page);
@@ -292,11 +292,11 @@ test("with no convocatoria at all the documents are still offered, optional and 
   await expect(propiedad).toHaveCount(1);
   // No opening or closing to measure against: no issue date asked, even for a document with a deadline.
   await expect(propiedad.getByLabel("Fecha de expedición")).toHaveCount(0);
-  await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toBeVisible();
+  await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toHaveCount(0);
   await adjuntar(propiedad, "folio-sin-convocatoria");
   await estado(propiedad, "Adjunto");
   await page.reload();
-  await expect(page.getByRole("link", { name: /^Completar: Documento: / })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Completar: Documento: Propiedad o posesión/ })).toHaveCount(0); // delivered; the rest stay missing
 });
 
 test("without a session nobody reads the checklist, uploads or opens a file of this postulación", async ({ playwright, baseURL }) => {

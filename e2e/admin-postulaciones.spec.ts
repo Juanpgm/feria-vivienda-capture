@@ -141,7 +141,10 @@ test("Subsanar fills the missing data; saving updates the same record (no duplic
   await page.getByRole("checkbox", { name: "Ahorro programado" }).check();
   await page.getByLabel("Valor de ahorro programado", ex).fill("5000000");
   await expect(page.getByText("Ya no falta ningún dato obligatorio. Guarde los cambios para poder validar la postulación.")).toBeVisible();
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("button", { name: "Guardar y continuar" }).click();
+  // Saved: the form goes on to the documents step, and "Finalizar" returns to the record.
+  await expect(page.getByRole("heading", { name: "Documentos de la postulación" })).toBeVisible();
+  await page.getByRole("button", { name: "Finalizar" }).click();
   await page.waitForURL((u) => u.pathname === detalle);
   await expect(page.getByText("Todos los datos obligatorios están completos.")).toBeVisible();
   await expect(page.getByText("CL 5 # 38 - 20")).toBeVisible();
