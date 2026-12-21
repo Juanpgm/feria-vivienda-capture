@@ -5,5 +5,6 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...next,
   ...nextTs,
-  globalIgnores([".next/**", "node_modules/**", "next-env.d.ts"]),
+  // public/ocr holds the Tesseract engine as published (minified): vendored, not ours to lint.
+  globalIgnores([".next/**", "node_modules/**", "next-env.d.ts", "public/ocr/**"]),
 ]);
