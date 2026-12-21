@@ -13,6 +13,8 @@ export function POST(_req: Request, ctx: { params: Promise<{ id: string }> }) {
     const { id } = await ctx.params;
     if (!idValido(id)) return respuesta(404, { error: "Postulación no encontrada" });
     await reabrirPostulacion(id, actor);
-    return respuesta(200, { id, faltantes: await recalcularFaltantes(id) });
+    // Already reopened: a failure here must not say otherwise. The edit that follows works the list out again.
+    await recalcularFaltantes(id).catch(() => undefined);
+    return respuesta(200, { id });
   });
 }

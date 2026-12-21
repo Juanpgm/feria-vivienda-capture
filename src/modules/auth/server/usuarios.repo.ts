@@ -103,11 +103,12 @@ export async function actualizarPerfil(uid: string, perfil: Perfil) {
   await col().doc(uid).set({ ...perfil, actualizado_en: FieldValue.serverTimestamp() }, { merge: true });
 }
 
-/** The inspector's signature was stored in S3 under `key`. */
+/** The person's own identity document was stored in S3 under `key`. */
 export async function actualizarCedula(uid: string, key: string) {
   await col().doc(uid).set({ cedula_key: key, cedula_registrada_en: FieldValue.serverTimestamp(), actualizado_en: FieldValue.serverTimestamp() }, { merge: true });
 }
 
+/** The person's signature was stored in S3 under `key`. */
 export async function actualizarFirma(uid: string, key: string) {
   await col().doc(uid).set({ firma_key: key, firma_registrada_en: FieldValue.serverTimestamp(), actualizado_en: FieldValue.serverTimestamp() }, { merge: true });
 }

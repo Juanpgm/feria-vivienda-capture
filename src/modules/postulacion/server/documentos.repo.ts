@@ -45,7 +45,7 @@ export async function fijarConvocatoria(c: Convocatoria | null, actor: Actor) {
 export type Revision = { estado: "validado" | "rechazado"; motivo: string | null; por: string; en: string };
 export type DocumentoVista = DocumentoVigente & { id_documento: string; revision: Revision | null; nombre: string; mime: string; bytes: number; sha256: string; actor: string; origen: string; fuera_de_termino: boolean };
 
-type Guardado = { tipo: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null; creado_ms?: number; rechazado?: boolean; revision?: Revision };
+type Guardado = { tipo: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null; creado_ms?: number; /** Made by this server from the two photos. */ generado?: boolean; rechazado?: boolean; revision?: Revision };
 
 async function guardados(ref: DocumentReference) {
   return (await ref.collection("documentos").get()).docs.map((s) => ({ id: s.id, ...(s.data() as Guardado) }));
@@ -150,7 +150,7 @@ export async function confirmarDocumento(id: string, idDocumento: string, actor:
   return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
 }
 
-/** File name of the PDF made here from the two photos; tells it apart from a document someone attached. */
+/** File name of the PDF made here from the two photos. A person's file may be named the same: `generado` tells them apart. */
 const NOMBRE_IDENTIDAD = "documento-identidad.pdf";
 
 /**
@@ -158,17 +158,17 @@ const NOMBRE_IDENTIDAD = "documento-identidad.pdf";
  * requirement, so a document already read on the device is not asked again in the documents step. Server-built from
  * images this request already validated, so there is no upload to confirm. Adds nothing (and the step asks for the
  * document as usual) without both sides, with a format a PDF cannot hold, when the postulación is not asked for it, or
- * when it already has one (other than `salvo`, the one about to be replaced).
+ * when it already has one (other than `salvo`, the one about to be replaced). Tells whether it added the document.
  */
-export async function adjuntarIdentidad(id: string, adjuntos: readonly AdjuntoValidado[], actor: Actor | null, salvo?: string) {
+export async function adjuntarIdentidad(id: string, adjuntos: readonly AdjuntoValidado[], actor: Actor | null, salvo?: string): Promise<boolean> {
   const tipo = "cedula_titular";
   const fotos = (["documento_frente", "documento_reverso"] as const).map((t) => adjuntos.find((a) => a.tipo === t));
   // pdf-lib embeds JPEG and PNG only.
-  if (!fotos.every((f): f is AdjuntoValidado => !!f && f.mime !== "image/webp")) return;
+  if (!fotos.every((f): f is AdjuntoValidado => !!f && f.mime !== "image/webp")) return false;
   const { ref, d } = await abierta(id);
   const [todos, c] = await Promise.all([guardados(ref), convocatoriaActual()]);
   const pedido = listaDeChequeo(d as never, [], c, String(d.fecha_bogota)).some((q) => q.codigo === tipo);
-  if (!pedido || vigentes(todos).some((x) => x.tipo === tipo && x.id !== salvo)) return;
+  if (!pedido || vigentes(todos).some((x) => x.tipo === tipo && x.id !== salvo)) return false;
   const pdf = await PDFDocument.create();
   for (const f of fotos) {
     const imagen = f.mime === "image/png" ? await pdf.embedPng(f.datos) : await pdf.embedJpg(f.datos);
@@ -181,11 +181,12 @@ export async function adjuntarIdentidad(id: string, adjuntos: readonly AdjuntoVa
   await guardarObjeto(key, datos, "application/pdf");
   const registro: Guardado = {
     tipo, nombre: NOMBRE_IDENTIDAD, mime: "application/pdf", bytes: datos.length, expedido_en: null, key,
-    actor: quien(actor), origen: actor ? "funcionario" : "publico", confirmado: true, creado_ms: Date.now(),
+    actor: quien(actor), origen: actor ? "funcionario" : "publico", confirmado: true, creado_ms: Date.now(), generado: true,
     sha256: createHash("sha256").update(datos).digest("hex"), recibido_en: isoBogota(),
   };
   await ref.collection("documentos").doc(idDocumento).set({ ...registro, creado_en: FieldValue.serverTimestamp(), recibido_ts: FieldValue.serverTimestamp() });
   await ref.collection("historial").add({ tipo: "documento", accion: "subir", documento_tipo: tipo, por_uid: actor?.uid ?? null, por_nombre: actor?.correo ?? "Ciudadano (formulario público)", en: FieldValue.serverTimestamp() });
+  return true;
 }
 
 /**
@@ -195,13 +196,12 @@ export async function adjuntarIdentidad(id: string, adjuntos: readonly AdjuntoVa
  */
 export async function renovarIdentidad(id: string, actor: Actor) {
   const { ref } = await abierta(id);
-  const propio = vigentes(await guardados(ref)).find((x) => x.tipo === "cedula_titular" && x.nombre === NOMBRE_IDENTIDAD);
+  const propio = vigentes(await guardados(ref)).find((x) => x.tipo === "cedula_titular" && x.generado === true);
   if (!propio) return;
   const fotos = await Promise.all((["documento_frente", "documento_reverso"] as const).map(async (tipo) => ({ tipo, d: (await ref.collection("adjuntos").doc(tipo).get()).data() })));
   const adjuntos = fotos.flatMap(({ tipo, d }) => (d ? [{ tipo, mime: d.mime, datos: Buffer.from(d.datos) } as AdjuntoValidado] : []));
   if (adjuntos.length < 2 || adjuntos.some((a) => a.mime === "image/webp")) return;
-  await adjuntarIdentidad(id, adjuntos, actor, propio.id);
-  await eliminarDocumento(id, propio.id, actor, "reemplazar");
+  if (await adjuntarIdentidad(id, adjuntos, actor, propio.id)) await eliminarDocumento(id, propio.id, actor, "reemplazar");
 }
 
 /**

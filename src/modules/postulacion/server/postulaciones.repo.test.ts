@@ -24,12 +24,12 @@ vi.mock("@/shared/firebase/admin", () => {
     collection: (c: string) => colRef(`${path}/${c}`),
     set: async (v: Datos) => void store.set(path, v),
   });
-  const colRef = (path: string, filtros: Filtro[] = []): unknown => ({
+  const colRef = (path: string, filtros: Filtro[] = [], tope = Infinity): unknown => ({
     doc: (id?: string) => docRef(`${path}/${id ?? `auto${n++}`}`),
-    where: (a: string, b: string, c: unknown) => colRef(path, [...filtros, [a, b, c]]),
-    limit: () => colRef(path, filtros),
+    where: (a: string, b: string, c: unknown) => colRef(path, [...filtros, [a, b, c]], tope),
+    limit: (n: number) => colRef(path, filtros, n),
     get: async () => {
-      const docs = [...store].filter(([k, d]) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes("/") && filtros.every((f) => cumple(d, f))).map(([k, d]) => ({ id: k.split("/").pop(), data: () => d }));
+      const docs = [...store].filter(([k, d]) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes("/") && filtros.every((f) => cumple(d, f))).slice(0, tope).map(([k, d]) => ({ id: k.split("/").pop(), data: () => d }));
       return { docs, empty: !docs.length };
     },
   });
@@ -113,6 +113,12 @@ describe("editarPostulacion", () => {
     const antes = structuredClone(leer(id));
     for (const doc of ["222", "333"]) await expect(editarPostulacion(id, edicion(doc), actor)).rejects.toMatchObject({ status: 409 });
     expect(leer(id)).toEqual(antes);
+  });
+
+  it("sees the other household although the person is also listed in their own", async () => {
+    const { id } = await crearPostulacion(envio("111", ["222"]), actor);
+    store.set(`${COLECCION}/otra`, { ...leer(id), solicitante: { numero_documento: "444" }, documentos_integrantes: ["222"] });
+    await expect(editarPostulacion(id, edicion("222"), actor)).rejects.toMatchObject({ status: 409 });
   });
 
   it("a member cannot be the applicant of another postulación, also when that one changed its number", async () => {

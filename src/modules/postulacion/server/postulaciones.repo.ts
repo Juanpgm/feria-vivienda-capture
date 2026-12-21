@@ -125,7 +125,7 @@ export type Consulta =
 /** Documents of the members of a postulación (normalized), indexed for the "already a member elsewhere" rule. */
 const documentosIntegrantes = (d: DatosPostulacion) => [...new Set(d.hogar.integrantes.map((m) => m.numero_documento).filter((x): x is string => !!x))];
 /** The postulación where `documento` is listed as a household member, if any. */
-const comoIntegrante = (documento: string) => col().where("documentos_integrantes", "array-contains", documento).limit(1);
+const comoIntegrante = (documento: string) => col().where("documentos_integrantes", "array-contains", documento).limit(2); // two: one may be the postulación being edited
 
 /** The postulación whose applicant holds `documento`, if any. */
 const comoTitular = (documento: string) => col().where("solicitante.numero_documento", "==", documento).limit(1);

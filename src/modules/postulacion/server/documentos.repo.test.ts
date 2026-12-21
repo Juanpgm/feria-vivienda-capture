@@ -352,6 +352,23 @@ describe("the identity document read on the device", () => {
       expect(documentos[0].id_documento).not.toBe(antes.id_documento);
       expect(s3.objetos.size).toBe(1);
     });
+    it("a document attached by hand is kept even when its file is named like ours", async () => {
+      const p = await prepararDocumento(A, { ...meta(), nombre: "documento-identidad.pdf" }, staff);
+      s3.objetos.set(llave(A, p.id_documento), PDF);
+      await confirmarDocumento(A, p.id_documento, staff);
+      guardarFotos();
+      await renovarIdentidad(A, staff);
+      expect((await chequeo(A)).documentos.map((d) => d.id_documento)).toEqual([p.id_documento]);
+      expect(s3.objetos.has(llave(A, p.id_documento))).toBe(true);
+    });
+    it("the old PDF stays when no new one is made (the document is no longer asked for)", async () => {
+      await adjuntarIdentidad(A, fotos, null);
+      guardarFotos();
+      store.set(`${COL}/${A}`, { ...registro("111"), postulacion: { ...registro("111").postulacion, modalidad: "no-existe" } });
+      await renovarIdentidad(A, staff);
+      expect(s3.objetos.size).toBe(1);
+      expect([...store.keys()].filter((k) => k.startsWith(`${COL}/${A}/documentos/`))).toHaveLength(1);
+    });
     it("a document attached by hand, or none at all, stays as it is; photos a PDF cannot hold keep the old one", async () => {
       guardarFotos();
       await renovarIdentidad(A, staff);
