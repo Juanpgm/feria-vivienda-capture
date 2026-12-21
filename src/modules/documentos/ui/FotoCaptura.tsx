@@ -8,7 +8,7 @@ import { FOTO_CAPTURADA } from "../domain/schema";
 import { sonLaMismaFoto, revisarFoto } from "./analisis";
 import { CamaraGuiada } from "./CamaraGuiada";
 import { IlustracionCedula, PASO_FOTO } from "./GuiaCedula";
-import { cargarFoto, guardarFoto, quitarFoto, type FotoGuardada } from "./fotos";
+import { cargarFoto, guardarFoto, quitarFoto, recordarOriginal, type FotoGuardada } from "./fotos";
 import { ErrorFoto, procesarArchivo } from "./procesarImagen";
 
 /** Object URL of a stored photo for as long as the component shows it. */
@@ -79,6 +79,7 @@ export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada, alCa
       await guardarFoto(borradorId, tipo, nueva).catch(() => {
         throw new ErrorFoto("No se pudo guardar la foto en este equipo. Libere espacio o use otro navegador e intente de nuevo.");
       });
+      recordarOriginal(borradorId, tipo, archivo);
       setFoto(nueva);
       setValue(campo, FOTO_CAPTURADA, { shouldDirty: true, shouldValidate: true });
       alCambiar?.();

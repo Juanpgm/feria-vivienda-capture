@@ -5,7 +5,7 @@ import { useFormContext, useWatch, type FieldValues } from "react-hook-form";
 import { TIPOS_FOTO } from "@/modules/documentos/domain/imagen";
 import { FOTO_CAPTURADA } from "@/modules/documentos/domain/schema";
 import { FotoCaptura } from "@/modules/documentos/ui/FotoCaptura";
-import { cargarFoto } from "@/modules/documentos/ui/fotos";
+import { cargarFoto, cargarOriginal } from "@/modules/documentos/ui/fotos";
 import { leerDocumento } from "@/modules/documentos/ui/leerDocumento";
 import { PasoConsentimiento } from "@/modules/consentimiento/ui/PasoConsentimiento";
 import { PasoInmueble, type UbicacionGeocodificada } from "@/modules/inmueble/ui/PasoInmueble";
@@ -60,7 +60,7 @@ export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion }: 
     try {
       const [f, r] = await Promise.all(TIPOS_FOTO.map((t) => cargarFoto(borradorId, t)));
       if (!f || !r) throw new Error("sin fotos");
-      const { coincide, ...datos } = await leerDocumento(f.blob, r.blob, String(getValues(P + "numero_documento") ?? ""));
+      const { coincide, ...datos } = await leerDocumento(cargarOriginal(borradorId, "documento_frente") ?? f.blob, cargarOriginal(borradorId, "documento_reverso") ?? r.blob, String(getValues(P + "numero_documento") ?? ""));
       if (mio !== turno.current) return;
       for (const campo of LEIBLES) if (datos[campo]) setValue(P + campo, datos[campo], { shouldDirty: true, shouldValidate: true });
       setValue("documentos.legible", coincide, { shouldDirty: true });
