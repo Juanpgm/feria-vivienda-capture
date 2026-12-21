@@ -48,13 +48,13 @@ export function entradaCreacion(cuerpo: unknown): Envio {
   };
 }
 
-/** Staff edit: data sections only; images are optional replacements. */
+/** Staff edit: the data sections; photos and signature are optional replacements of the stored ones. */
 export function entradaEdicion(cuerpo: unknown) {
   const { valores, adjuntos } = cuerpoSchema.parse(cuerpo);
   const datos = armarDatos(valores as Valores);
   if (!datos.ok) throw invalido(datos.errores);
-  const { firma: _firma, ...fotos } = adjuntos; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return { datos: datos.datos, faltantes: datos.faltantes, adjuntos: imagenes(fotos) };
+  const origen = (valores as Valores).firma?.origen === "imagen" ? "imagen" : "pantalla";
+  return { datos: datos.datos, faltantes: datos.faltantes, adjuntos: imagenes(adjuntos), ...(adjuntos.firma ? { firma: { metodo_firma: "dibujada", origen } } : {}) };
 }
 
 export const validacionSchema = z.object({

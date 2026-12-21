@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { calcularFaltantes } from "./faltantes";
 import { armarDatos, validarSecciones, type Valores } from "./armar";
 import { aValores } from "./formulario";
 import { tipoDocumentoPorEdad } from "./catalogos";
@@ -180,6 +181,30 @@ describe("faltantes", () => {
       postulacion: { modalidad: "1", proyecto_nombre: "Altos", constructora: "C", tipo_vivienda: "vis", valor_vis: "150.000.000", fuentes: ["ahorro_programado"], recursos: { ahorro_programado: { valor: "5000000" } } },
     });
     expect(r.ok && r.faltantes).toEqual([]);
+  });
+});
+
+describe("faltantes of photos, signature and records with gaps", () => {
+  const completo = () => {
+    const r = armarDatos(base());
+    if (!r.ok) throw new Error("should build");
+    return r.datos;
+  };
+  const rutas = (r: unknown, adjuntos?: string[]) => calcularFaltantes(r as Parameters<typeof calcularFaltantes>[0], [], adjuntos).map((f) => f.ruta);
+  it("lists the missing sides of the document and the signature, and nothing when all three are there", () => {
+    const todas = ["documento_frente", "documento_reverso", "firma"];
+    const sin = (a: string[]) => rutas(completo(), a).filter((r) => r.startsWith("adjuntos."));
+    expect(sin([])).toEqual(todas.map((t) => `adjuntos.${t}`));
+    expect(sin(["documento_frente"])).toEqual(["adjuntos.documento_reverso", "adjuntos.firma"]);
+    expect(sin(todas)).toEqual([]);
+    expect(rutas(completo())).toEqual(rutas(completo(), todas)); // unknown attachments are not reported
+  });
+  it("lists every field the form demands that a stored record lacks", () => {
+    const d = completo();
+    const s = { ...d.solicitante, nombre_completo: "", tipo_documento: null, fecha_nacimiento: null, telefono: null, correo: null, condiciones_especiales: [], ocupacion: "empleado", empresa: null };
+    expect(rutas({ ...d, solicitante: s })).toEqual(expect.arrayContaining(["nombre_completo", "tipo_documento", "fecha_nacimiento", "telefono", "correo", "condiciones_especiales", "empresa"].map((k) => `solicitante.${k}`)));
+    const h = { integrantes: [{ nombres_apellidos: "", condiciones_especiales: ["otro"] }] };
+    expect(rutas({ ...d, hogar: h })).toEqual(expect.arrayContaining(["nombres_apellidos", "estado_civil", "ocupacion", "identidad_genero", "condicion_otra"].map((k) => `hogar.integrantes.0.${k}`)));
   });
 });
 

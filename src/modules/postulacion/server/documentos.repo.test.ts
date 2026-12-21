@@ -47,7 +47,7 @@ vi.mock("./postulaciones.repo", () => ({
 }));
 
 import { leerMeta } from "../domain/documento";
-import { adjuntarIdentidad, chequeo, confirmarDocumento, eliminarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, revisarDocumento } from "./documentos.repo";
+import { adjuntarIdentidad, chequeo, confirmarDocumento, eliminarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, renovarIdentidad, revisarDocumento } from "./documentos.repo";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -336,6 +336,40 @@ describe("the identity document read on the device", () => {
     await adjuntarIdentidad(A, [foto("documento_frente"), foto("documento_reverso", "image/webp")], null);
     expect((await chequeo(A)).documentos).toHaveLength(0);
     expect(s3.objetos.size).toBe(0);
+  });
+
+  describe("after an edit with new photos", () => {
+    const guardarFotos = (mime = "image/png") => {
+      for (const f of fotos) store.set(`${COL}/${A}/adjuntos/${f.tipo}`, { mime: f.tipo === "documento_reverso" ? mime : f.mime, datos: f.datos });
+    };
+    it("the joined PDF is made again: one document, another file", async () => {
+      await adjuntarIdentidad(A, fotos, null);
+      const [antes] = (await chequeo(A)).documentos;
+      guardarFotos();
+      await renovarIdentidad(A, staff);
+      const { documentos } = await chequeo(A);
+      expect(documentos).toHaveLength(1);
+      expect(documentos[0].id_documento).not.toBe(antes.id_documento);
+      expect(s3.objetos.size).toBe(1);
+    });
+    it("a document attached by hand, or none at all, stays as it is; photos a PDF cannot hold keep the old one", async () => {
+      guardarFotos();
+      await renovarIdentidad(A, staff);
+      expect((await chequeo(A)).documentos).toHaveLength(0);
+      const p = await prepararDocumento(A, meta(), staff);
+      s3.objetos.set(llave(A, p.id_documento), PDF);
+      await confirmarDocumento(A, p.id_documento, staff);
+      await renovarIdentidad(A, staff);
+      expect((await chequeo(A)).documentos.map((d) => d.id_documento)).toEqual([p.id_documento]);
+      await eliminarDocumento(A, p.id_documento, staff);
+      await adjuntarIdentidad(A, fotos, null);
+      const [propio] = (await chequeo(A)).documentos;
+      guardarFotos("image/webp");
+      await renovarIdentidad(A, staff);
+      guardarFotos("image/jpeg"); // not really a JPEG: the new PDF cannot be made
+      await expect(renovarIdentidad(A, staff)).rejects.toThrow();
+      expect((await chequeo(A)).documentos.map((d) => d.id_documento)).toEqual([propio.id_documento]);
+    });
   });
 
   it("adds nothing when the postulación is not asked for that document", async () => {

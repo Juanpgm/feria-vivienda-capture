@@ -3,7 +3,7 @@ import { respuesta } from "@/modules/auth/server/api";
 import { requireSesion } from "@/modules/auth/server/sesion";
 import { conPostulacion, idValido } from "@/modules/postulacion/server/api";
 import { entradaEdicion, MAX_CUERPO } from "@/modules/postulacion/server/entrada";
-import { borrarArchivos, llavesDe, recalcularFaltantes } from "@/modules/postulacion/server/documentos.repo";
+import { borrarArchivos, llavesDe, recalcularFaltantes, renovarIdentidad } from "@/modules/postulacion/server/documentos.repo";
 import { borrarPostulacion, editarPostulacion } from "@/modules/postulacion/server/postulaciones.repo";
 
 export const runtime = "nodejs";
@@ -17,6 +17,8 @@ export function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
     if (Number(req.headers.get("content-length") ?? 0) > MAX_CUERPO) return respuesta(413, { error: "El envío es demasiado grande" });
     const e = entradaEdicion(await req.json().catch(() => ({})));
     await editarPostulacion(id, e, actor);
+    // Best effort: the photos are already stored; if this fails the requirement shows as pending and can be attached.
+    if (e.adjuntos.some((a) => a.tipo !== "firma")) await renovarIdentidad(id, actor).catch(() => undefined);
     return respuesta(200, { id, faltantes: (await recalcularFaltantes(id)) ?? e.faltantes });
   });
 }

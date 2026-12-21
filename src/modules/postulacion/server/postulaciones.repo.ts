@@ -1,9 +1,9 @@
 // Server-only. Collections (deny-all for clients, Admin SDK only):
-//   postulantes_subsidios_emergencia/{id}            one per document (id = HMAC of the document), + adjuntos/{tipo}, historial/*
+//   postulantes_subsidios_emergencia/{id}            one per document (id = HMAC of the document it was created with), + adjuntos/{tipo}, historial/*
 //   validaciones_postulaciones_subsidio_emergencia/{codigo}  the signed validation by an official, + adjuntos/firma
 //   contadores/radicado_postulaciones                 consecutive of the radicado (PSE-000001), never reused
 //   configuracion/postulaciones                       { habilitado } kill switch of the public form (fail closed)
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { FieldValue, type Timestamp, type Transaction } from "firebase-admin/firestore";
 import { obtenerUsuario } from "@/modules/auth/server/usuarios.repo";
 import { hashConsentimiento } from "@/modules/consentimiento/server/hash";
@@ -16,7 +16,7 @@ import { adminDb } from "@/shared/firebase/admin";
 import { fechaBogota, isoBogota } from "@/shared/tiempo";
 import type { DatosPostulacion } from "../domain/armar";
 import type { EstadoPostulacion } from "../domain/catalogos";
-import type { Faltante } from "../domain/faltantes";
+import { calcularFaltantes, type Faltante } from "../domain/faltantes";
 import type { FilaMetrica } from "../domain/metricas";
 import { DECLARACION_VERSION, textoDeclaracion, textoValidacion, VALIDACION_VERSION } from "../domain/texto";
 
@@ -48,7 +48,11 @@ export class PostulacionError extends Error {
 export type Actor = { uid: string; correo: string };
 const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
 
-/** Deterministic, unguessable uuid-shaped id: one postulación per document, by construction. */
+/**
+ * Deterministic, unguessable uuid-shaped id of a NEW postulación: two sends of the same document land on the same record.
+ * The id never changes afterwards, the document number may (staff edit): who holds a number is always asked with
+ * `comoTitular`, never by computing the id.
+ */
 export function postulacionIdDe(documento: string): string {
   const h = createHmac("sha256", derivar("postulacion-subsidio-v1")).update(documento).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -123,6 +127,10 @@ const documentosIntegrantes = (d: DatosPostulacion) => [...new Set(d.hogar.integ
 /** The postulación where `documento` is listed as a household member, if any. */
 const comoIntegrante = (documento: string) => col().where("documentos_integrantes", "array-contains", documento).limit(1);
 
+/** The postulación whose applicant holds `documento`, if any. */
+const comoTitular = (documento: string) => col().where("solicitante.numero_documento", "==", documento).limit(1);
+const YA_INTEGRANTE = "Este documento ya hace parte del grupo familiar de otra postulación. No puede registrar una postulación propia.";
+
 /**
  * One person, one postulación: a member cannot be the applicant of another postulación nor a member of another
  * household. Reads only (call before any write of the transaction). `propia`: the postulación being saved.
@@ -131,12 +139,12 @@ async function exigirIntegrantesLibres(tx: Transaction, d: DatosPostulacion, pro
   const docs = documentosIntegrantes(d);
   if (!docs.length) return;
   const [titulares, hogares] = await Promise.all([
-    tx.getAll(...docs.map((n) => col().doc(postulacionIdDe(n)))),
+    tx.get(col().where("solicitante.numero_documento", "in", docs)),
     tx.get(col().where("documentos_integrantes", "array-contains-any", docs)),
   ]);
-  const comoTitular = docs.find((_, i) => titulares[i].exists && titulares[i].id !== propia);
+  const titular = titulares.docs.find((t) => t.id !== propia)?.data().solicitante?.numero_documento as string | undefined;
   const otro = hogares.docs.find((h) => h.id !== propia);
-  const repetido = comoTitular ?? (otro && docs.find((n) => (otro.data().documentos_integrantes as string[] | undefined)?.includes(n)));
+  const repetido = titular ?? (otro && docs.find((n) => (otro.data().documentos_integrantes as string[] | undefined)?.includes(n)));
   if (repetido) throw new PostulacionError(409, `El integrante con documento ${repetido} ya hace parte de otra postulación. Una persona solo puede estar en una postulación.`);
 }
 
@@ -159,9 +167,8 @@ export async function frenoConsulta(ip: string, ahora = Date.now()): Promise<boo
 }
 
 export async function consultarPorDocumento(documento: string): Promise<Consulta> {
-  const id = postulacionIdDe(documento);
-  const d = (await col().doc(id).get()).data();
-  if (d) return { existe: true, id, radicado: String(d.radicado), estado: d.estado as EstadoPostulacion };
+  const propia = (await comoTitular(documento).get()).docs[0];
+  if (propia) return { existe: true, id: propia.id, radicado: String(propia.data().radicado), estado: propia.data().estado as EstadoPostulacion };
   const otra = (await comoIntegrante(documento).get()).docs[0];
   return otra ? { existe: false, integranteDe: { id: otra.id, radicado: String(otra.data().radicado) } } : { existe: false };
 }
@@ -196,18 +203,21 @@ export type Envio = {
  * A second creation for the same document is a 409 that carries the existing radicado.
  */
 export async function crearPostulacion(e: Envio, actor: Actor | null) {
-  const id = postulacionIdDe(e.datos.solicitante.numero_documento);
-  const ref = col().doc(id);
+  const documento = e.datos.solicitante.numero_documento;
   const nombre = actor ? await nombreDe(actor) : null;
   const por = actor ? actor.correo : "ciudadano";
   const prueba = await esCuentaDePrueba(actor);
   const contadorRef = prueba ? refContadorPruebas() : refContador();
   return db().runTransaction(async (tx) => {
-    const [existente, contador, integrante] = await Promise.all([tx.get(ref), tx.get(contadorRef), tx.get(comoIntegrante(e.datos.solicitante.numero_documento))]);
+    const [titular, enSuId, contador, integrante] = await Promise.all([tx.get(comoTitular(documento)), tx.get(col().doc(postulacionIdDe(documento))), tx.get(contadorRef), tx.get(comoIntegrante(documento))]);
     // The same document again (a retry after a lost answer, or a second device): the client shows the existing one.
-    if (existente.exists) throw new PostulacionError(409, "Ya existe una postulación con este documento", { radicado: existente.data()?.radicado, id });
+    const existente = titular.docs[0];
+    if (existente) throw new PostulacionError(409, "Ya existe una postulación con este documento", { radicado: existente.data().radicado, id: existente.id });
+    // The id of this number belongs to a postulación registered with it by mistake and corrected later.
+    const id = enSuId.exists ? randomUUID() : enSuId.id;
+    const ref = col().doc(id);
     // A person already counted in another household cannot apply on their own.
-    if (!integrante.empty) throw new PostulacionError(409, "Este documento ya hace parte del grupo familiar de otra postulación. No puede registrar una postulación propia.");
+    if (!integrante.empty) throw new PostulacionError(409, YA_INTEGRANTE);
     await exigirIntegrantesLibres(tx, e.datos, id);
     const numero = ((contador.data()?.ultimo as number | undefined) ?? (prueba ? BASE_PRUEBAS : 0)) + 1;
     const radicado = formatearRadicado(PREFIJO_RADICADO, numero);
@@ -239,7 +249,10 @@ export async function crearPostulacion(e: Envio, actor: Actor | null) {
   });
 }
 
-/** Staff edit while the record is not validated. New photos replace the stored ones; the rest are kept. */
+/**
+ * Staff edit while the record is not validated (`reabrirPostulacion` first otherwise). Every field may change, the document
+ * number too as long as nobody else holds it. New photos or signature replace the stored ones; the rest are kept.
+ */
 export async function editarPostulacion(id: string, e: Omit<Envio, "consentimiento" | "firma"> & { firma?: Record<string, unknown> }, actor: Actor) {
   const ref = col().doc(id);
   const nombre = await nombreDe(actor);
@@ -247,7 +260,14 @@ export async function editarPostulacion(id: string, e: Omit<Envio, "consentimien
     const d = (await tx.get(ref)).data();
     if (!d) throw new PostulacionError(404, "Postulación no encontrada");
     if (d.estado === "valido") throw new PostulacionError(409, "La postulación ya fue validada y no se puede modificar");
-    if (d.solicitante?.numero_documento !== e.datos.solicitante.numero_documento) throw new PostulacionError(422, "El número de documento no se puede cambiar");
+    const documento = e.datos.solicitante.numero_documento;
+    if (d.solicitante?.numero_documento !== documento) {
+      const [titular, integrante] = await Promise.all([tx.get(comoTitular(documento)), tx.get(comoIntegrante(documento))]);
+      const otra = titular.docs.find((t) => t.id !== id);
+      const campos = (m: string) => ({ campos: { "solicitante.numero_documento": [m] } });
+      if (otra) throw new PostulacionError(409, `Ya existe otra postulación con este documento (${otra.data().radicado})`, campos("Ya existe otra postulación con este documento"));
+      if (integrante.docs.some((t) => t.id !== id)) throw new PostulacionError(409, YA_INTEGRANTE, campos("Este documento ya hace parte del grupo familiar de otra postulación"));
+    }
     await exigirIntegrantesLibres(tx, e.datos, id);
     tx.update(ref, {
       ...e.datos,
@@ -259,7 +279,26 @@ export async function editarPostulacion(id: string, e: Omit<Envio, "consentimien
       actualizado_en: FieldValue.serverTimestamp(),
     });
     for (const a of e.adjuntos) tx.set(ref.collection("adjuntos").doc(a.tipo), adjuntoDoc(a, actor.correo));
-    tx.create(ref.collection("historial").doc(), { tipo: "edicion", por_uid: actor.uid, por_nombre: nombre, en: FieldValue.serverTimestamp(), faltantes: e.faltantes.length });
+    tx.create(ref.collection("historial").doc(), { tipo: "edicion", por_uid: actor.uid, por_nombre: nombre, en: FieldValue.serverTimestamp(), faltantes: e.faltantes.length, adjuntos: e.adjuntos.map((a) => a.tipo) });
+  });
+}
+
+/**
+ * Opens a validated postulación to changes. The validation certified the data as it was, so it stops being in force: its
+ * record stays, marked as voided with who and when, and the postulación has to be validated again.
+ */
+export async function reabrirPostulacion(id: string, actor: Actor) {
+  const ref = col().doc(id);
+  const nombre = await nombreDe(actor);
+  await db().runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data();
+    if (!d) throw new PostulacionError(404, "Postulación no encontrada");
+    if (d.estado !== "valido") throw new PostulacionError(409, "La postulación no está validada: ya se puede modificar");
+    const refVal = d.validacion_codigo ? db().collection(COLECCION_VALIDACIONES).doc(String(d.validacion_codigo)) : null;
+    const validacion = refVal && (await tx.get(refVal)).exists ? refVal : null;
+    if (validacion) tx.update(validacion, { anulada: true, anulada_en: FieldValue.serverTimestamp(), anulada_por_uid: actor.uid, anulada_por_nombre: nombre });
+    tx.update(ref, { estado: "sin_validar" satisfies EstadoPostulacion, validacion_codigo: FieldValue.delete(), validado_en: FieldValue.delete(), validado_por_nombre: FieldValue.delete(), actualizado_en: FieldValue.serverTimestamp() });
+    tx.create(ref.collection("historial").doc(), { tipo: "reapertura", por_uid: actor.uid, por_nombre: nombre, en: FieldValue.serverTimestamp(), codigo: d.validacion_codigo ?? null });
   });
 }
 
@@ -275,6 +314,9 @@ export async function obtenerPostulacion(id: string) {
   return {
     ...d,
     id,
+    adjuntos: d.adjuntos ?? [],
+    // Once validated the list is no longer kept up to date: work it out from the record, so a gap is still seen.
+    faltantes: d.estado === "valido" ? calcularFaltantes(d as never, [], d.adjuntos ?? []) : (d.faltantes ?? []),
     creado_en: aIso(d.creado_en),
     actualizado_en: aIso(d.actualizado_en),
     consentimiento: { ...d.consentimiento, aceptado_en: aIso(d.consentimiento?.aceptado_en) },
@@ -337,7 +379,9 @@ export async function borrarPostulacion(id: string, motivo: string, actor: Actor
     por_nombre: await nombreDe(actor),
     en: FieldValue.serverTimestamp(),
   });
-  if (d.validacion_codigo) await db().recursiveDelete(db().collection(COLECCION_VALIDACIONES).doc(String(d.validacion_codigo)));
+  // The one in force and the ones voided by a reopening.
+  const validaciones = await db().collection(COLECCION_VALIDACIONES).where("postulacion_id", "==", id).get();
+  for (const v of validaciones.docs) await db().recursiveDelete(v.ref);
   await db().recursiveDelete(ref);
   cache = null;
   return { radicado: String(d.radicado) };
