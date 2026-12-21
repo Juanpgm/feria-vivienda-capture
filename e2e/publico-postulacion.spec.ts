@@ -90,7 +90,6 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   await page.getByRole("checkbox", { name: "El titular autoriza el tratamiento de sus datos personales", ...exacto }).check();
   await expect(page.getByLabel("Nombre completo", exacto)).toHaveCount(0); // sensitive data authorization is required too
   await page.getByRole("checkbox", { name: "Autoriza el tratamiento de datos sensibles", ...exacto }).check();
-  await expect(page.getByLabel("Número de documento", exacto)).toHaveValue(DOC);
 
   // Step 1: required fields and the photos block the next step until filled.
   await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
@@ -100,6 +99,7 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   // The photos come first: the identification fields are not asked until they were taken and read.
   await expect(page.getByLabel("Nombre completo", exacto)).toHaveCount(0);
   await fotos(page);
+  await expect(page.getByLabel("Número de documento", exacto)).toHaveValue(DOC); // the number entered at the start is kept
 
   // One field for the name; a single word is not enough, and what is typed is normalized.
   await page.getByLabel("Nombre completo", exacto).fill("ana");
