@@ -54,12 +54,13 @@ export function firmaParaEnviar(f: Record<string, unknown>): Record<string, unkn
 }
 
 /**
- * Seal of everything the person saw before signing (all form sections but `firma`). The signature is only valid while the
+ * Seal of the data the person saw before signing: all form sections but `firma` itself and `declaracion`, which carries no
+ * data and is accepted next to the signature, before or after it. The signature is only valid while the
  * current data produces the same seal: editing anything after signing invalidates it. FNV-1a 32-bit, not a security
  * measure (the server re-validates every submit), just a cheap change detector that survives a draft reload.
  */
 export function selloDeDatos(valores: Record<string, unknown>): string {
-  const { firma: _firma, ...resto } = valores; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { firma: _firma, declaracion: _declaracion, ...resto } = valores; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Sorted keys: the same data must give the same seal whatever object it was read from.
   const texto = JSON.stringify(resto, (_k, v) =>
     v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,

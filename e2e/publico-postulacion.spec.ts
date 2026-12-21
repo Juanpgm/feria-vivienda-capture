@@ -2,49 +2,9 @@
 // override); every API call is answered by a double here, so nothing touches the real Firestore.
 import { expect, test, type Page } from "@playwright/test";
 import { dibujarFirma } from "./ayudas-envio";
-import { autorizar, combo, condiciones, fotos, llenarTitular, responder } from "./ayudas-postulacion";
+import { abrir, autorizar, combo, condiciones, DOC, fotos, llenarTitular, responder, servidor } from "./ayudas-postulacion";
 
 const exacto = { exact: true } as const;
-const DOC = "1144555666";
-
-async function servidor(page: Page, { existe = false } = {}) {
-  const envios: Record<string, unknown>[] = [];
-  await page.route("**/api/postulaciones/consulta", (r) =>
-    r.fulfill({ json: existe ? { existe: true, documento: DOC, radicado: "PSE-000007", estado: "sin_validar" } : { existe: false, documento: DOC } }),
-  );
-  // Geocoder of the Alcaldía (shape captured from the real service): it locates street addresses, not "Avenida Norte" ones.
-  await page.route("**/api/postulaciones/ubicar", async (r) => {
-    const { direccion } = r.request().postDataJSON() as { direccion: string };
-    const ubicada = /^calle 5 /i.test(direccion);
-    await new Promise((ok) => setTimeout(ok, 700)); // the real service takes a moment: the form must say it is searching
-    await r.fulfill({
-      json: {
-        ubicacion: ubicada
-          ? { direccion_catastral: "CL 5 # 38 - 20", id_barrio_vereda: "1908", nombre_barrio_vereda: "Santa Isabel", codigo_division: "19", estrato: 4, latitud: 3.427998, longitud: -76.545395 }
-          : { direccion_catastral: "AV 5 NORTE # 5N - 02 BO CENTENARIO", id_barrio_vereda: null, nombre_barrio_vereda: null, codigo_division: null, estrato: null, latitud: null, longitud: null },
-      },
-    });
-  });
-  await page.route("**/api/postulaciones", async (r) => {
-    envios.push(r.request().postDataJSON());
-    await r.fulfill({ status: 201, json: { id: "00000000-0000-4000-8000-000000000001", radicado: "PSE-000008", carga: { token: "permiso-de-prueba" } } });
-  });
-  // No convocatoria stored: the checklist still comes, with nothing demanded and no deadlines.
-  await page.route("**/api/postulaciones/*/requisitos", (r) =>
-    r.fulfill({ json: { convocatoria: null, exigir_documentos: true, editable: true, documentos: [], requisitos: [
-      { codigo: "cedula_titular", etiqueta: "Documento de identificación del titular", persona: "titular", numeral: 1, obligatorio: true, motivo: "", estado: "pendiente", opciones: [{ tipo: "cedula_titular", etiqueta: "Cédula de ciudadanía" }] },
-    ] } }));
-  return envios;
-}
-
-async function abrir(page: Page) {
-  await page.goto("/postulacion");
-  const modal = page.getByRole("dialog", { name: "Nueva postulación" });
-  await expect(modal).toBeVisible();
-  await modal.getByLabel("Número de documento", exacto).fill(DOC);
-  await modal.getByRole("button", { name: "Continuar" }).click();
-}
-
 test("an existing document only shows its radicado and status, never the form", async ({ page }) => {
   await servidor(page, { existe: true });
   await abrir(page);

@@ -53,7 +53,7 @@ export function exportarFirma(trazos: readonly Trazo[]): string | null {
  * keeps the page from scrolling while signing. The canvas has a fixed logical size and is scaled by CSS, with a
  * backing store at the device pixel ratio for sharp lines. Ink is always dark on a light pad (both themes).
  */
-export function PadFirma({ onConfirmar }: { onConfirmar: (dataUrl: string) => void }) {
+export function PadFirma({ onConfirmar, onDibujo }: { onConfirmar: (dataUrl: string) => void; /** After every stroke, undo or erase: the signature so far, "" while there is not enough ink. */ onDibujo?: (dataUrl: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const trazos = useRef<Trazo[]>([]);
   const actual = useRef<{ trazo: Trazo; id: number } | null>(null);
@@ -83,8 +83,19 @@ export function PadFirma({ onConfirmar }: { onConfirmar: (dataUrl: string) => vo
     return { x: ((e.clientX - r.left) * LIENZO_ANCHO) / r.width, y: ((e.clientY - r.top) * LIENZO_ALTO) / r.height };
   };
 
+  /** The strokes changed: repaint and tell who listens. */
+  function cambiar(nuevos: Trazo[]) {
+    trazos.current = nuevos;
+    setCantidad(nuevos.length);
+    repintar();
+    onDibujo?.(firmaVacia(nuevos) ? "" : (exportarFirma(nuevos) ?? ""));
+  }
+
   function alBajar(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // Drawing with a finger does not take the focus from the last field. It must leave now: a field that normalizes its
+    // value on blur would otherwise change the data after the signature, and drop it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     e.currentTarget.setPointerCapture(e.pointerId);
     actual.current = { trazo: [punto(e)], id: e.pointerId };
     setError("");
@@ -107,22 +118,16 @@ export function PadFirma({ onConfirmar }: { onConfirmar: (dataUrl: string) => vo
     if (!a || a.id !== e.pointerId) return;
     actual.current = null;
     setActivo(false);
-    trazos.current = [...trazos.current, aligerar(a.trazo)];
-    setCantidad(trazos.current.length);
-    repintar();
+    cambiar([...trazos.current, aligerar(a.trazo)]);
   }
 
   function deshacer() {
-    trazos.current = trazos.current.slice(0, -1);
-    setCantidad(trazos.current.length);
     setError("");
-    repintar();
+    cambiar(trazos.current.slice(0, -1));
   }
   function borrar() {
-    trazos.current = [];
-    setCantidad(0);
     setError("");
-    repintar();
+    cambiar([]);
   }
   function confirmar() {
     if (firmaVacia(trazos.current)) return setError("Dibuje la firma");
@@ -137,7 +142,7 @@ export function PadFirma({ onConfirmar }: { onConfirmar: (dataUrl: string) => vo
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Área de firma. Firme con el dedo, el mouse o un lápiz. Si no es posible firmar en pantalla, use la verificación manual."
+          aria-label="Área de firma. Firme con el dedo, el mouse o un lápiz."
           data-testid="pad-firma"
           className="block aspect-[2/1] w-full cursor-crosshair"
           style={{ touchAction: "none" }}

@@ -87,3 +87,24 @@ export const imagenConExif = async (page: Page): Promise<Archivo> => ({
     6,
   ),
 });
+
+/**
+ * Phone photo of a sheet of paper: grey and unevenly lit, on a dark table, with printed lines, a rule to sign on and,
+ * in a corner, a small signature in blue ink. `firma: false` leaves the paper blank.
+ */
+export const hojaConFirma = async (page: Page, mime: "image/jpeg" | "image/png", { firma = true } = {}): Promise<Archivo> => ({
+  name: `hoja.${mime === "image/png" ? "png" : "jpg"}`,
+  mimeType: mime,
+  buffer: await codificar(page, 1500, 2000, mime, 0.9, `
+    ctx.fillStyle = "#4a3a2c"; ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#d8d6d0"); g.addColorStop(1, "#86847e");
+    ctx.fillStyle = g; ctx.fillRect(90, 120, w - 180, h - 240);
+    if (${firma}) {
+      ctx.fillStyle = "#333"; ctx.font = "26px serif";
+      for (let i = 0; i < 6; i++) ctx.fillText("Texto impreso del documento, renglón " + (i + 1) + " de seis", 180, 260 + i * 44);
+      ctx.fillRect(700, 1500, 560, 3);
+      ctx.strokeStyle = "#2b3f9e"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(760, 1440);
+      for (let i = 0; i <= 120; i++) ctx.lineTo(760 + i * 3.2, 1400 + Math.sin(i / 5) * 60 * Math.cos(i / 40));
+      ctx.stroke();
+    }`),
+});
