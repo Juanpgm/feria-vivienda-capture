@@ -41,9 +41,9 @@ Se portó la lógica del SVSH. El detalle está en `contrato-documentos.md`; en 
 - La lista se arma con las respuestas: identidad de cada persona según su edad, matrimonio o unión si hay cónyuge, soporte de ingresos según la ocupación de cada persona, documentos del hogar y soportes opcionales de puntaje.
 - Estados por requisito: `adjunto`, `vencido`, `sin_fecha`, `pendiente`. Marca de fuera de término calculada al leer.
 - Los requisitos obligatorios sin adjuntar entran a `faltantes`, así que bloquean la validación.
-- Archivos PDF, JPEG o PNG de hasta 10 MiB, comprobados por contenido, con huella SHA-256. Hasta 60 por postulación. Retirar un documento no borra el archivo ni el registro.
+- Archivos PDF, JPEG o PNG de hasta 10 MiB, comprobados por contenido, con huella SHA-256. Hasta 60 por postulación. Eliminar o reemplazar un documento (siempre con una advertencia de confirmación) borra el archivo de S3 y el registro, y deja en el historial quién y cuándo. Un administrador puede validar o rechazar cada documento (el rechazo exige una justificación de al menos 100 caracteres) y rechazar no lo quita.
 - Carga en dos pasos: el servidor entrega una URL prefirmada de solo creación y luego comprueba el contenido guardado antes de contar el documento.
-- El ciudadano puede adjuntar documentos durante una hora después de postular, únicamente a esa postulación, y no puede abrir archivos. Los funcionarios cargan, ven y retiran; cada apertura de un archivo queda registrada.
+- El ciudadano puede adjuntar documentos durante una hora después de postular, únicamente a esa postulación, y no puede abrir archivos. Los funcionarios cargan, ven, reemplazan y eliminan; cada apertura de un archivo queda registrada.
 
 ## 7. Datos
 

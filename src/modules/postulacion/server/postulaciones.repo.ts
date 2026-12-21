@@ -277,7 +277,7 @@ export async function obtenerPostulacion(id: string) {
     creado_en: aIso(d.creado_en),
     actualizado_en: aIso(d.actualizado_en),
     consentimiento: { ...d.consentimiento, aceptado_en: aIso(d.consentimiento?.aceptado_en) },
-    historial: historial.docs.map((h) => ({ id: h.id, tipo: String(h.data().tipo), por_nombre: String(h.data().por_nombre ?? ""), en: aIso(h.data().en), faltantes: h.data().faltantes as number | undefined })),
+    historial: historial.docs.map((h) => ({ id: h.id, tipo: String(h.data().tipo), por_nombre: String(h.data().por_nombre ?? ""), en: aIso(h.data().en), faltantes: h.data().faltantes as number | undefined, accion: h.data().accion as string | undefined, documento: h.data().documento_nombre as string | undefined })),
     validacion: validacion ? { ...validacion, creado_en: aIso(validacion.creado_en) } : null,
   } as unknown as PostulacionVista;
 }
@@ -289,7 +289,7 @@ export type PostulacionVista = DatosPostulacion & {
   id: string; radicado: string; estado: EstadoPostulacion; faltantes: Faltante[]; origen: string; adjuntos: string[]; prueba?: boolean;
   firma: Record<string, unknown>; consentimiento: Record<string, unknown>; declaracion: Record<string, unknown>;
   creado_en: string | null; actualizado_en: string | null; creado_por_nombre: string | null;
-  historial: { id: string; tipo: string; por_nombre: string; en: string | null; faltantes?: number }[];
+  historial: { id: string; tipo: string; por_nombre: string; en: string | null; faltantes?: number; accion?: string; documento?: string }[];
   validacion: Validacion | null;
 };
 

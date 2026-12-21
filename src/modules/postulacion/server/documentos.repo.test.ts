@@ -47,7 +47,7 @@ vi.mock("./postulaciones.repo", () => ({
 
 import { leerMeta } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
-import { chequeo, confirmarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, retirarDocumento, revisarDocumento } from "./documentos.repo";
+import { chequeo, confirmarDocumento, eliminarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, revisarDocumento } from "./documentos.repo";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -125,8 +125,8 @@ describe("with the 386 profile", () => {
     s3.objetos.set(llave(A, id_documento), PDF);
     const r = await confirmarDocumento(A, id_documento, null);
     expect(r.faltantes!.map((f) => f.ruta)).not.toContain(ruta);
-    // withdrawn: missing again
-    expect((await retirarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).toContain(ruta);
+    // deleted: missing again
+    expect((await eliminarDocumento(A, id_documento, staff)).faltantes!.map((f) => f.ruta)).toContain(ruta);
   });
   it("refuses a document type the postulación is not asked for (another person, or made up)", async () => {
     await expect(prepararDocumento(A, meta("cedula_miembro_222"), null)).rejects.toMatchObject({ status: 422 });
@@ -236,14 +236,67 @@ describe("review of a document by an admin", () => {
     await revisarDocumento(A, d, { decision: "rechazado", motivo }, admin);
     expect((await chequeo(A)).requisitos).toEqual(antes);
   });
-  it("refuses a withdrawn or unknown document, one of another postulación, and a validated postulación", async () => {
+  it("refuses a deleted or unknown document, one of another postulación, and a validated postulación", async () => {
     const d = await subido();
     await expect(revisarDocumento(B, d, { decision: "validado" }, admin)).rejects.toMatchObject({ status: 404 });
     await expect(revisarDocumento(A, "no-existe", { decision: "validado" }, admin)).rejects.toMatchObject({ status: 404 });
-    await retirarDocumento(A, d, staff);
+    await eliminarDocumento(A, d, staff);
     await expect(revisarDocumento(A, d, { decision: "validado" }, admin)).rejects.toMatchObject({ status: 404 });
     const d2 = await subido();
     store.set(`${COL}/${A}`, { ...store.get(`${COL}/${A}`), estado: "valido" });
     await expect(revisarDocumento(A, d2, { decision: "validado" }, admin)).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("deleting or replacing a document", () => {
+  const admin = { uid: "a1", correo: "admin@cali.gov.co" };
+  const historial = (id: string) => [...store].filter(([k]) => k.startsWith(`${COL}/${id}/historial/`)).map(([, v]) => v);
+  async function subido(id = A) {
+    const { id_documento } = await prepararDocumento(id, meta(), staff);
+    s3.objetos.set(llave(id, id_documento), PDF);
+    await confirmarDocumento(id, id_documento, staff);
+    return id_documento;
+  }
+  it("removes the file from the bucket and the record from the postulación, and leaves who, when and which file in the historial", async () => {
+    const d = await subido();
+    await eliminarDocumento(A, d, admin);
+    expect(s3.objetos.has(llave(A, d))).toBe(false);
+    expect(store.has(`${COL}/${A}/documentos/${d}`)).toBe(false);
+    expect((await chequeo(A)).documentos).toEqual([]);
+    expect(historial(A).find((h) => h.accion === "eliminar")).toMatchObject({
+      tipo: "documento", documento_tipo: "cedula_titular", documento_nombre: "cedula.pdf", documento_sha256: expect.stringMatching(/^[0-9a-f]{64}$/), por_uid: "a1", por_nombre: "admin@cali.gov.co",
+    });
+    expect(historial(A).find((h) => h.accion === "eliminar")!.en).toBeDefined();
+  });
+  it("a rejected document is deleted the same way (rejecting alone keeps it)", async () => {
+    const d = await subido();
+    await revisarDocumento(A, d, { decision: "rechazado", motivo: "x".repeat(100) }, admin);
+    expect(s3.objetos.has(llave(A, d))).toBe(true);
+    await eliminarDocumento(A, d, admin);
+    expect(s3.objetos.has(llave(A, d))).toBe(false);
+  });
+  it("a replacement is traced as such, and touches only that document", async () => {
+    const d1 = await subido();
+    const d2 = await subido();
+    await eliminarDocumento(A, d1, admin, "reemplazar");
+    expect(historial(A).map((h) => h.accion)).toContain("reemplazar");
+    expect(s3.objetos.has(llave(A, d2))).toBe(true);
+    expect((await chequeo(A)).documentos.map((x) => x.id_documento)).toEqual([d2]);
+  });
+  it("cannot be repeated, nor done on another postulación, nor on a validated one; and nothing is traced when it fails", async () => {
+    const d = await subido();
+    await expect(eliminarDocumento(B, d, admin)).rejects.toMatchObject({ status: 404 });
+    store.set(`${COL}/${A}`, { ...store.get(`${COL}/${A}`), estado: "valido" });
+    await expect(eliminarDocumento(A, d, admin)).rejects.toMatchObject({ status: 409 });
+    expect(s3.objetos.has(llave(A, d))).toBe(true);
+    store.set(`${COL}/${A}`, { ...store.get(`${COL}/${A}`), estado: "sin_validar" });
+    await eliminarDocumento(A, d, admin);
+    await expect(eliminarDocumento(A, d, admin)).rejects.toMatchObject({ status: 404 });
+    expect(historial(A).filter((h) => h.accion === "eliminar")).toHaveLength(1);
+  });
+  it("deleting the postulación afterwards has no file of it left to remove", async () => {
+    const d = await subido();
+    await eliminarDocumento(A, d, admin);
+    expect(await llavesDe(A)).toEqual([]);
   });
 });

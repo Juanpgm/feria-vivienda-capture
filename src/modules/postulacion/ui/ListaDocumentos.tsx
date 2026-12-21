@@ -4,9 +4,10 @@
 // A requirement is met by any of its options: when it has several, the person says which document they are sending.
 // Staff use it with their session (they also see, open and withdraw files); the citizen uses it right after applying,
 // with the permission of that one postulación (`carga`), and only sees the state of each requirement.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fechaBogota } from "@/shared/tiempo";
 import { Button } from "@/shared/ui/Button";
+import { CuadroConfirmar } from "@/shared/ui/CuadroConfirmar";
 import { IconoCerrar, IconoCheck } from "@/shared/ui/Iconos";
 import { controlClass } from "@/shared/ui/Field";
 import { EXTENSIONES, MAX_BYTES } from "../domain/documento";
@@ -15,6 +16,7 @@ import { VisorDocumento, type RevisionVista } from "./VisorDocumento";
 
 type Documento = { id_documento: string; tipo: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean; revision?: RevisionVista | null };
 type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string; exigir_documentos?: boolean } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean; puede_revisar?: boolean };
+type Confirmando = { accion: "eliminar" | "reemplazar"; d: Documento; q: ItemChequeo };
 type Abierto = { id_documento: string; titulo: string; url: string; mime: string };
 
 const ESTADOS: Record<EstadoRequisito, { texto: string }> = {
@@ -35,6 +37,10 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
   const [elegidas, setElegidas] = useState<Record<string, string>>({});
   const [avisos, setAvisos] = useState<Record<string, string>>({});
   const [abierto, setAbierto] = useState<Abierto | null>(null);
+  const [confirmando, setConfirmando] = useState<Confirmando | null>(null);
+  // The file picker of a replacement: it opens once the warning is accepted, and remembers which document it replaces.
+  const entradaReemplazo = useRef<HTMLInputElement>(null);
+  const reemplazando = useRef<{ q: ItemChequeo; d: Documento } | null>(null);
 
   const pedir = useCallback(
     async (ruta: string, init: RequestInit = {}) => {
@@ -52,9 +58,10 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
   const conPlazos = !!datos?.convocatoria;
   const opcionDe = (q: ItemChequeo) => q.opciones.find((o) => o.tipo === elegidas[q.codigo]) ?? q.opciones[0];
 
-  async function subir(q: ItemChequeo, archivo: File) {
+  async function subir(q: ItemChequeo, archivo: File, reemplaza?: Documento) {
     const k = q.codigo;
-    const opcion = opcionDe(q);
+    // A replacement keeps the kind of document it replaces.
+    const opcion = (reemplaza && q.opciones.find((o) => o.tipo === reemplaza.tipo)) || opcionDe(q);
     const avisar = (m: string) => setAvisos((a) => ({ ...a, [k]: m }));
     if (!(archivo.type in EXTENSIONES)) return avisar("Solo se aceptan archivos PDF, JPG o PNG.");
     if (archivo.size > MAX_BYTES) return avisar("El archivo supera el máximo de 10 MB.");
@@ -67,6 +74,8 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
       const r = await fetch(p.url, { method: "PUT", headers: p.headers, body: archivo }).catch(() => null);
       if (!r?.ok && r?.status !== 412) throw new Error("No se pudo enviar el archivo. Revise la conexión e intente de nuevo.");
       await pedir(`documentos/${p.id_documento}/confirmar`, { method: "POST", body: "{}" });
+      // The old one goes only once the new one is received and checked: a failed upload never leaves the requirement empty.
+      if (reemplaza) await pedir(`documentos/${reemplaza.id_documento}?motivo=reemplazo`, { method: "DELETE" });
       await cargar();
     } catch (e) {
       avisar((e as Error).message);
@@ -93,16 +102,17 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
     await cargar();
   }
 
-  async function retirar(d: Documento) {
-    setOcupado(d.id_documento);
-    try {
-      await pedir(`documentos/${d.id_documento}`, { method: "DELETE" });
-      await cargar();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setOcupado("");
-    }
+  async function eliminar(d: Documento) {
+    await pedir(`documentos/${d.id_documento}`, { method: "DELETE" });
+    await cargar();
+  }
+
+  /** Replace: with a deadline the issue date is needed first, so it is asked before the warning, not after choosing the file. */
+  function pedirReemplazo(q: ItemChequeo, d: Documento) {
+    const opcion = q.opciones.find((o) => o.tipo === d.tipo) ?? opcionDe(q);
+    if (conPlazos && opcion.max_dias !== undefined && !fechas[q.codigo]) return setAvisos((a) => ({ ...a, [q.codigo]: "Escriba primero la fecha de expedición del documento nuevo." }));
+    setAvisos((a) => ({ ...a, [q.codigo]: "" }));
+    setConfirmando({ accion: "reemplazar", d, q });
   }
 
   if (error && !datos) return <p role="alert" className="font-medium text-danger">{error}</p>;
@@ -153,7 +163,10 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
                             {d.fuera_de_termino && <span className="font-semibold text-warning-text">Fuera de término</span>}
                             <button type="button" onClick={() => void ver(d, q.etiqueta)} className="min-h-9 font-semibold text-primary underline underline-offset-2">Ver</button>
                             {datos.editable && (
-                              <button type="button" disabled={ocupado === d.id_documento} onClick={() => void retirar(d)} className="min-h-9 font-semibold text-danger underline underline-offset-2 disabled:opacity-50">Retirar</button>
+                              <>
+                                <button type="button" disabled={!!ocupado} onClick={() => pedirReemplazo(q, d)} className="min-h-9 font-semibold text-primary underline underline-offset-2 disabled:opacity-50">Reemplazar</button>
+                                <button type="button" disabled={!!ocupado} onClick={() => setConfirmando({ accion: "eliminar", d, q })} className="min-h-9 font-semibold text-danger underline underline-offset-2 disabled:opacity-50">Eliminar</button>
+                              </>
                             )}
                           </div>
                         ))}
@@ -204,6 +217,49 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
           </section>
         );
       })}
+      <input
+        ref={entradaReemplazo}
+        type="file"
+        accept={TIPOS_ACEPTADOS}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="sr-only"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          const r = reemplazando.current;
+          if (f && r) void subir(r.q, f, r.d);
+        }}
+      />
+      {confirmando?.accion === "eliminar" && (
+        <CuadroConfirmar
+          titulo="Eliminar el documento"
+          peligro
+          confirmar="Eliminar definitivamente"
+          onConfirmar={() => eliminar(confirmando.d)}
+          onCerrar={() => setConfirmando(null)}
+        >
+          <p>Se eliminará para siempre <strong className="break-all">{confirmando.d.nombre}</strong> de la postulación y del almacenamiento de archivos. No se puede deshacer.</p>
+          <p className="text-sm text-muted">Queda constancia en el historial de quién lo eliminó y cuándo.</p>
+        </CuadroConfirmar>
+      )}
+      {confirmando?.accion === "reemplazar" && (
+        <CuadroConfirmar
+          titulo="Reemplazar el documento"
+          peligro
+          confirmar="Elegir el archivo nuevo"
+          onConfirmar={() => {
+            reemplazando.current = { q: confirmando.q, d: confirmando.d };
+            entradaReemplazo.current?.click();
+          }}
+          onCerrar={() => setConfirmando(null)}
+        >
+          <p>
+            Va a elegir un archivo nuevo. Cuando se reciba y se compruebe, <strong className="break-all">{confirmando.d.nombre}</strong> se eliminará para siempre de la postulación y del almacenamiento de archivos. No se puede deshacer.
+          </p>
+          <p className="text-sm text-muted">Si el archivo nuevo falla, el actual se conserva. Queda constancia en el historial de quién lo reemplazó y cuándo.</p>
+        </CuadroConfirmar>
+      )}
       {abierto && (
         <VisorDocumento
           nombre={datos.documentos?.find((d) => d.id_documento === abierto.id_documento)?.nombre ?? ""}

@@ -1,7 +1,7 @@
 import { respuesta } from "@/modules/auth/server/api";
 import { requireSesion } from "@/modules/auth/server/sesion";
 import { conPostulacion, idValido } from "@/modules/postulacion/server/api";
-import { enlaceDocumento, retirarDocumento } from "@/modules/postulacion/server/documentos.repo";
+import { eliminarDocumento, enlaceDocumento } from "@/modules/postulacion/server/documentos.repo";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string; doc: string }> };
@@ -16,12 +16,13 @@ export function GET(req: Request, ctx: Ctx) {
   });
 }
 
-/** Staff only: withdraws a document (it stops counting; the file is kept). */
-export function DELETE(_req: Request, ctx: Ctx) {
+/** Staff only: deletes a document for good (file and record; the historial keeps who and when). `?motivo=reemplazo` when a new file takes its place. */
+export function DELETE(req: Request, ctx: Ctx) {
   return conPostulacion(async () => {
     const actor = await requireSesion("usuario");
     const { id, doc } = await ctx.params;
     if (!idValido(id) || !idValido(doc)) return respuesta(404, { error: "Documento no encontrado" });
-    return respuesta(200, await retirarDocumento(id, doc, actor));
+    const reemplazo = new URL(req.url).searchParams.get("motivo") === "reemplazo";
+    return respuesta(200, await eliminarDocumento(id, doc, actor, reemplazo ? "reemplazar" : "eliminar"));
   });
 }

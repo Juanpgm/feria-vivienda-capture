@@ -14,7 +14,7 @@ const { SesionError, requireSesion, frenoConsulta, repo } = vi.hoisted(() => ({
   },
   requireSesion: vi.fn(),
   frenoConsulta: vi.fn(async () => false),
-  repo: { chequeo: vi.fn(), prepararDocumento: vi.fn(), confirmarDocumento: vi.fn(), enlaceDocumento: vi.fn(), retirarDocumento: vi.fn(), revisarDocumento: vi.fn() },
+  repo: { chequeo: vi.fn(), prepararDocumento: vi.fn(), confirmarDocumento: vi.fn(), enlaceDocumento: vi.fn(), eliminarDocumento: vi.fn(), revisarDocumento: vi.fn() },
 }));
 vi.mock("@/modules/auth/server/sesion", () => ({ requireSesion: (...a: unknown[]) => requireSesion(...a), SesionError }));
 vi.mock("@/modules/ciudadano/server/sesion", () => ({ CiudadanoError: class extends Error {} }));
@@ -44,7 +44,7 @@ import { emitirCarga } from "@/modules/postulacion/server/postulaciones.repo";
 import { GET as requisitos } from "./[id]/requisitos/route";
 import { POST as preparar } from "./[id]/documentos/route";
 import { POST as confirmar } from "./[id]/documentos/[doc]/confirmar/route";
-import { DELETE as retirar, GET as enlace } from "./[id]/documentos/[doc]/route";
+import { DELETE as eliminar, GET as enlace } from "./[id]/documentos/[doc]/route";
 import { POST as revisar } from "./[id]/documentos/[doc]/revision/route";
 
 const emitir = emitirCarga as unknown as (id: string, ahora?: number) => { token: string };
@@ -91,12 +91,12 @@ describe("citizen with the upload permission of postulación A", () => {
     frenoConsulta.mockResolvedValueOnce(true);
     expect((await preparar(pedir(emitir(A).token, meta), de(A))).status).toBe(429);
   });
-  it("can never read nor withdraw a file: those routes are staff only", async () => {
+  it("can never read nor delete a file: those routes are staff only", async () => {
     const t = emitir(A).token;
     expect((await enlace(pedir(t), de(A))).status).toBe(401);
-    expect((await retirar(pedir(t), de(A))).status).toBe(401);
+    expect((await eliminar(pedir(t), de(A))).status).toBe(401);
     expect(repo.enlaceDocumento).not.toHaveBeenCalled();
-    expect(repo.retirarDocumento).not.toHaveBeenCalled();
+    expect(repo.eliminarDocumento).not.toHaveBeenCalled();
   });
   it("can never review a document: the route asks for an admin session, and the checklist offers nothing to review", async () => {
     expect((await revisar(pedir(emitir(A).token, { decision: "validado" }), de(A))).status).toBe(401);
@@ -154,5 +154,24 @@ describe("review of a document", () => {
     expect((await (await requisitos(pedir(), de(A))).json()).puede_revisar).toBe(true);
     requireSesion.mockResolvedValue(funcionario);
     expect((await (await requisitos(pedir(), de(A))).json()).puede_revisar).toBe(false);
+  });
+});
+
+describe("deleting a document", () => {
+  const sesion = { uid: "u1", correo: "f@cali.gov.co", rol: "usuario" };
+  const borrar = (url: string) => eliminar(new Request(url, { method: "DELETE" }), de(A));
+  it("staff delete it, and a replacement is told apart by ?motivo=reemplazo", async () => {
+    requireSesion.mockResolvedValue(sesion);
+    repo.eliminarDocumento.mockResolvedValue({ id_documento: DOC, faltantes: [] });
+    expect((await borrar("http://x/api")).status).toBe(200);
+    expect(repo.eliminarDocumento).toHaveBeenLastCalledWith(A, DOC, sesion, "eliminar");
+    expect((await borrar("http://x/api?motivo=reemplazo")).status).toBe(200);
+    expect(repo.eliminarDocumento).toHaveBeenLastCalledWith(A, DOC, sesion, "reemplazar");
+    expect((await borrar("http://x/api?motivo=cualquier-cosa")).status).toBe(200);
+    expect(repo.eliminarDocumento).toHaveBeenLastCalledWith(A, DOC, sesion, "eliminar");
+  });
+  it("without a session nothing is deleted", async () => {
+    expect((await borrar("http://x/api")).status).toBe(401);
+    expect(repo.eliminarDocumento).not.toHaveBeenCalled();
   });
 });

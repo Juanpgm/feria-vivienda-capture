@@ -20,7 +20,15 @@ const EVENTOS: Record<string, { titulo: string; punto: string }> = {
   creacion: { titulo: "Postulación registrada", punto: "bg-primary" },
   edicion: { titulo: "Datos editados", punto: "bg-accent" },
   validacion: { titulo: "Postulación validada", punto: "bg-success" },
-  documento: { titulo: "Documento cargado o retirado", punto: "bg-accent" },
+  documento: { titulo: "Documento", punto: "bg-accent" },
+};
+const ACCIONES_DOCUMENTO: Record<string, string> = {
+  subir: "Documento cargado",
+  validar: "Documento validado",
+  rechazar: "Documento rechazado",
+  eliminar: "Documento eliminado",
+  reemplazar: "Documento reemplazado",
+  retirar: "Documento retirado",
 };
 const SIN = "Sin información";
 const de = (o: Record<string, string>, v: unknown) => (typeof v === "string" && v in o ? o[v] : v);
@@ -263,10 +271,11 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
               <li key={h.id} className="relative pb-5 pl-6 last:pb-0">
                 <span aria-hidden="true" className={`absolute -left-[0.4rem] top-1.5 size-3 rounded-full ring-4 ring-bg ${e.punto}`} />
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-                  <p className="font-semibold">{e.titulo}</p>
+                  <p className="font-semibold">{h.tipo === "documento" && h.accion ? (ACCIONES_DOCUMENTO[h.accion] ?? e.titulo) : e.titulo}</p>
                   {h.en && <time dateTime={h.en} className="text-sm tabular-nums text-muted">{fechaHoraBogota(h.en)}</time>}
                 </div>
                 <p className="text-sm text-muted">
+                  {h.documento && <>{h.documento} · </>}
                   {h.por_nombre}
                   {typeof h.faltantes === "number" && h.tipo !== "validacion" && (
                     <span className={h.faltantes ? "text-warning-text" : "text-success"}>

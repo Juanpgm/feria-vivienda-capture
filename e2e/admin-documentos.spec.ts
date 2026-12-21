@@ -156,6 +156,54 @@ test("an admin opens the document in a modal (no new tab), validates it, and rej
   await expect(cedula.getByText("Validado", ex)).toBeVisible();
 });
 
+test("replacing or deleting a document asks first, removes the old file from S3 and leaves who and when in the historial", async ({ page }) => {
+  await page.goto(detalle);
+  await abrirDocumentos(page);
+  const propiedad = fila(page, "Propiedad o posesión del inmueble afectado por el sismo");
+  await propiedad.getByLabel("Fecha de expedición").fill(dia(-10));
+  await adjuntar(propiedad, "folio-viejo");
+  await estado(propiedad, "Adjunto");
+  const enlaces = async (nombre: string) => {
+    const { documentos } = await (await page.request.get(`/api/postulaciones/${id}/requisitos`)).json();
+    const d = documentos.find((x: { nombre: string }) => x.nombre === nombre);
+    return d ? { id: d.id_documento as string, url: (await (await page.request.get(`/api/postulaciones/${id}/documentos/${d.id_documento}`)).json()).url as string } : null;
+  };
+  const viejo = (await enlaces("prueba-e2e-folio-viejo.pdf"))!;
+  expect((await page.request.get(viejo.url)).status()).toBe(200);
+
+  // Cancelling the warning keeps everything.
+  await propiedad.getByRole("button", { name: "Eliminar", ...ex }).click();
+  const aviso = page.getByRole("dialog", { name: "Eliminar el documento" });
+  await expect(aviso.getByText("No se puede deshacer", { exact: false })).toBeVisible();
+  await aviso.getByRole("button", { name: "Cancelar", ...ex }).click();
+  await expect(propiedad.getByText("prueba-e2e-folio-viejo.pdf", ex)).toBeVisible();
+
+  // Replacing: warning first, then the file picker; the old one goes once the new one is in.
+  await propiedad.getByRole("button", { name: "Reemplazar", ...ex }).click();
+  const [selector] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("dialog", { name: "Reemplazar el documento" }).getByRole("button", { name: "Elegir el archivo nuevo", ...ex }).click(),
+  ]);
+  await selector.setFiles(await pdf("folio-nuevo"));
+  await expect(propiedad.getByText("prueba-e2e-folio-nuevo.pdf", ex)).toBeVisible({ timeout: 40_000 });
+  await expect(propiedad.getByText("prueba-e2e-folio-viejo.pdf", ex)).toHaveCount(0);
+  expect(await enlaces("prueba-e2e-folio-viejo.pdf")).toBeNull();
+  expect([403, 404], "the old file must be gone from S3").toContain((await page.request.get(viejo.url)).status());
+
+  // Deleting: the requirement is open again and the file is gone from S3 too.
+  const nuevo = (await enlaces("prueba-e2e-folio-nuevo.pdf"))!;
+  await propiedad.getByRole("button", { name: "Eliminar", ...ex }).click();
+  await page.getByRole("dialog", { name: "Eliminar el documento" }).getByRole("button", { name: "Eliminar definitivamente", ...ex }).click();
+  await estado(propiedad, "Pendiente");
+  expect([403, 404]).toContain((await page.request.get(nuevo.url)).status());
+
+  await page.reload();
+  await pestana(page, "Datos del postulante").click();
+  const historial = page.getByRole("region", { name: "Historial" });
+  await expect(historial.getByText("Documento reemplazado", ex)).toBeVisible();
+  await expect(historial.getByText("Documento eliminado", ex)).toBeVisible();
+});
+
 test("a file whose content is not what it says is refused and does not count", async ({ page }) => {
   await page.goto(detalle);
   await abrirDocumentos(page);
@@ -180,7 +228,7 @@ test("a document with a deadline needs its issue date: expired, then valid", asy
   await estado(vecindad, "Adjunto");
 });
 
-test("an alternative document meets the requirement; withdrawing a document reopens it", async ({ page }) => {
+test("an alternative document meets the requirement; deleting a document reopens it", async ({ page }) => {
   await page.goto(detalle);
   await abrirDocumentos(page);
   const propiedad = fila(page, "Propiedad o posesión del inmueble afectado por el sismo");
@@ -189,7 +237,8 @@ test("an alternative document meets the requirement; withdrawing a document reop
   await estado(propiedad, "Adjunto");
   await expect(propiedad.locator("span", { hasText: "Prueba de posesión material (Ley 1561 de 2012, artículo 11)" })).toBeVisible();
 
-  await propiedad.getByRole("button", { name: "Retirar" }).click();
+  await propiedad.getByRole("button", { name: "Eliminar", ...ex }).click();
+  await page.getByRole("dialog", { name: "Eliminar el documento" }).getByRole("button", { name: "Eliminar definitivamente", ...ex }).click();
   await estado(propiedad, "Pendiente");
 });
 
@@ -222,7 +271,8 @@ test("with the demand turned off, a missing document is shown but no longer bloc
   await page.goto(detalle);
   await abrirDocumentos(page);
   const cedula = fila(page, "Cédula de ciudadanía del titular");
-  await cedula.getByRole("button", { name: "Retirar" }).click();
+  await cedula.getByRole("button", { name: "Eliminar", ...ex }).click();
+  await page.getByRole("dialog", { name: "Eliminar el documento" }).getByRole("button", { name: "Eliminar definitivamente", ...ex }).click();
   await estado(cedula, "Pendiente");
   await expect(page.getByText("Por ahora no impiden validar la postulación.", { exact: false })).toBeVisible();
   await page.reload();

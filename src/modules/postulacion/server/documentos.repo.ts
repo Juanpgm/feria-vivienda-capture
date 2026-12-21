@@ -146,16 +146,20 @@ export async function confirmarDocumento(id: string, idDocumento: string, actor:
   return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
 }
 
-/** Staff only. The record and the file are kept (append-only spirit); the document just stops counting. */
-export async function retirarDocumento(id: string, idDocumento: string, actor: Actor) {
+/**
+ * Staff only. Deletes a document for good, as a delete or as the first half of a replacement: the file leaves the
+ * bucket and the record leaves the postulación. What stays is the trace, in the historial: who, when, and which file
+ * (name, type, SHA-256). Order: file first (idempotent), then the trace, then the record, so a failure in between
+ * leaves a record that can simply be deleted again and never a trace of something that still exists.
+ */
+export async function eliminarDocumento(id: string, idDocumento: string, actor: Actor, accion: "eliminar" | "reemplazar" = "eliminar") {
   const { ref } = await abierta(id);
   const refDoc = ref.collection("documentos").doc(idDocumento);
   const g = (await refDoc.get()).data() as Guardado | undefined;
   if (!g || !g.confirmado) throw new PostulacionError(404, "Documento no encontrado");
-  if (!g.retirado_en) {
-    await refDoc.update({ retirado_en: isoBogota(), retirado_por: actor.correo });
-    await ref.collection("historial").add({ tipo: "documento", accion: "retirar", documento_tipo: g.tipo, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
-  }
+  await borrarObjeto(g.key);
+  await ref.collection("historial").add({ tipo: "documento", accion, documento_tipo: g.tipo, documento_nombre: g.nombre, documento_sha256: g.sha256 ?? null, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
+  await refDoc.delete();
   return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
 }
 
@@ -167,7 +171,7 @@ export async function revisarDocumento(id: string, idDocumento: string, pedida: 
   if (!g || !g.confirmado || g.retirado_en) throw new PostulacionError(404, "Documento no encontrado");
   const revision: Revision = { estado: pedida.decision, motivo: pedida.decision === "rechazado" ? pedida.motivo : null, por: actor.correo, en: isoBogota() };
   await refDoc.update({ revision });
-  await ref.collection("historial").add({ tipo: "documento", accion: pedida.decision === "validado" ? "validar" : "rechazar", documento_tipo: g.tipo, motivo: revision.motivo, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
+  await ref.collection("historial").add({ tipo: "documento", accion: pedida.decision === "validado" ? "validar" : "rechazar", documento_tipo: g.tipo, documento_nombre: g.nombre, motivo: revision.motivo, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
   return { id_documento: idDocumento, revision };
 }
 

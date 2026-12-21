@@ -142,17 +142,20 @@ Mismos nombres que `bronze_app.documento`:
 | `recibido_en` | la pone el servidor, ISO 8601 con desplazamiento -05:00 |
 | `actor` | correo del funcionario, o `ciudadano` |
 | `origen` | `funcionario` o `publico` |
-| `retirado_en`, `retirado_por` | solo si se retiró; el registro y el archivo se conservan |
+| `revision` | `null`, o la última decisión de un administrador sobre este documento: `estado` (`validado` o `rechazado`), `motivo` (obligatorio y de 100 a 1000 caracteres si fue rechazado), `por` (correo) y `en` (ISO 8601). Rechazar no quita el documento ni cambia la lista de requisitos |
+| `retirado_en`, `retirado_por` | solo en registros anteriores al 2026-12-20, cuando retirar conservaba el registro y el archivo. Hoy eliminar un documento borra el registro y el archivo de S3 (ver más abajo) |
 
-Equivalencia con el flujo de eventos del SVSH: un registro confirmado es un evento `accion = 'subir'`; si tiene `retirado_en`, le sigue un evento `accion = 'retirar'`.
+Equivalencia con el flujo de eventos del SVSH: un registro confirmado es un evento `accion = 'subir'`; si tiene `retirado_en` (registros anteriores a 2026-12-20), le sigue un evento `accion = 'retirar'`.
 
-Ni el SVSH ni feria-vivienda tienen aprobación o rechazo **por documento**.
+**Eliminar y reemplazar (desde 2026-12-20).** Un funcionario puede eliminar un documento, o reemplazarlo por otro archivo, siempre tras una advertencia de confirmación. Eliminar es definitivo: el archivo sale de S3 y el registro sale de la postulación, por lo que ya no aparece en la exportación ni cuenta para los requisitos. Queda constancia en el historial de la postulación (`tipo = documento`, `accion = eliminar` o `reemplazar`, con el tipo, el nombre y el SHA-256 del archivo, quién lo hizo y cuándo). En un reemplazo el archivo nuevo se recibe y se comprueba primero, y solo entonces se elimina el anterior. Un documento rechazado no se elimina por el solo hecho de serlo.
+
+Aprobación o rechazo **por documento**: solo feria-vivienda lo tiene (campo `revision`). El SVSH no, y quien importe puede ignorarlo.
 
 ## 7. Quién accede
 
 | | feria-vivienda | SVSH |
 |---|---|---|
-| Funcionario | sube, ve y retira en cualquier postulación sin validar; cada apertura de un archivo queda registrada | `application:manage` |
+| Funcionario | sube, ve, reemplaza y elimina en cualquier postulación sin validar; cada apertura de un archivo queda registrada. Solo un administrador o superadministrador valida o rechaza un documento | `application:manage` |
 | Ciudadano | sube y ve el estado de la lista solo en la postulación que acaba de crear, durante una hora; no puede abrir archivos | solo sus postulaciones, antes de enviarlas, en sesión de 30 minutos |
 
 ## 8. Formato de exportación
@@ -173,7 +176,7 @@ Ni el SVSH ni feria-vivienda tienen aprobación o rechazo **por documento**.
   "postulacion": { "modalidad": "1" },
   "validacion": null,
   "documentos": [
-    { "id_documento": "uuid", "tipo": "cedula_titular", "nombre": "cedula.pdf", "mime": "application/pdf", "bytes": 120034, "sha256": "…", "expedido_en": null, "recibido_en": "2026-11-20T10:00:00-05:00", "actor": "ciudadano", "origen": "publico", "retirado_en": null, "key": "postulaciones/{id}/documentos/{uuid}.pdf" }
+    { "id_documento": "uuid", "tipo": "cedula_titular", "nombre": "cedula.pdf", "mime": "application/pdf", "bytes": 120034, "sha256": "…", "expedido_en": null, "recibido_en": "2026-11-20T10:00:00-05:00", "actor": "ciudadano", "origen": "publico", "retirado_en": null, "revision": null, "key": "postulaciones/{id}/documentos/{uuid}.pdf" }
   ]
 }
 ```

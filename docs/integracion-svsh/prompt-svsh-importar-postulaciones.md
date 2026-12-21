@@ -21,7 +21,7 @@ Un directorio con un archivo JSON por postulación (formato en `contrato-documen
 1. Un comando de importación, ejecutable por un administrador, que por cada JSON:
    - cree la postulación con el mismo flujo de eventos que usa la captura de un funcionario, sin saltarse las reglas de `rules.py`;
    - copie cada archivo al almacenamiento de documentos de este sistema, compruebe que el SHA-256 coincide con el declarado y registre el documento en `bronze_app.documento` conservando `expedido_en` y `recibido_en` originales;
-   - registre los documentos retirados como subida seguida de retiro, para que la historia sea la misma.
+   - registre los documentos que traigan `retirado_en` (solo los anteriores a 2026-12-20) como subida seguida de retiro. Los documentos eliminados o reemplazados después ya no vienen en el JSON.
 2. Que sea repetible: importar dos veces el mismo archivo no debe duplicar nada. El `id` y el `radicado` de feria-vivienda deben quedar guardados para poder rastrear el origen.
 3. Un informe al final: cuántas se importaron, cuántas se omitieron por ya existir y cuáles se rechazaron, con el motivo de cada rechazo.
 

@@ -47,7 +47,7 @@ for (const s of snap.docs) {
       .filter((x) => x.confirmado)
       .map((x) => ({
         id_documento: x.id_documento, tipo: x.tipo, nombre: x.nombre, mime: x.mime, bytes: x.bytes, sha256: x.sha256,
-        expedido_en: x.expedido_en ?? null, recibido_en: x.recibido_en, actor: x.actor, origen: x.origen, retirado_en: x.retirado_en ?? null, key: x.key,
+        expedido_en: x.expedido_en ?? null, recibido_en: x.recibido_en, actor: x.actor, origen: x.origen, retirado_en: x.retirado_en ?? null, revision: x.revision ?? null, key: x.key,
       })),
   };
   writeFileSync(join(destino, `${d.radicado}.json`), JSON.stringify(salida, null, 2));
