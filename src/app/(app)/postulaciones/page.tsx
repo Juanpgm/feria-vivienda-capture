@@ -4,6 +4,7 @@ import { sesionOLogin } from "@/modules/auth/server/guard";
 import { MODALIDADES, type Modalidad } from "@/modules/postulacion/domain/catalogos";
 import { listarPostulaciones } from "@/modules/postulacion/server/postulaciones.repo";
 import { BotonBorrar } from "@/modules/postulacion/ui/BotonBorrar";
+import { EnlaceEditar } from "@/modules/postulacion/ui/EnlaceEditar";
 import { EstadoBadge } from "@/modules/postulacion/ui/DetallePostulacion";
 import { fechaHoraBogota } from "@/shared/tiempo";
 import { controlClass } from "@/shared/ui/Field";
@@ -61,7 +62,7 @@ export default async function Postulaciones({ searchParams }: { searchParams: Pr
                   <td className="p-2 tabular-nums">{f.documento}</td>
                   <td className="p-2">{MODALIDADES[f.modalidad as Modalidad] ?? f.modalidad}</td>
                   <td className="p-2"><EstadoBadge estado={f.estado} /></td>
-                  <td className={`p-2 ${f.faltantes ? "font-semibold text-warning-text" : "text-success"}`}>{f.faltantes || "Completa"}</td>
+                  <td className={`p-2 ${f.faltantes ? "font-semibold text-warning-text" : "text-success"}`}>{f.faltantes ? <Link href={`/postulaciones/${f.id}#faltantes`} className="underline underline-offset-2" aria-label={`Completar lo que falta en ${f.radicado}: ${f.faltantes}`}>{f.faltantes}</Link> : "Completa"}</td>
                   <td className="p-2">{f.creado_en ? fechaHoraBogota(f.creado_en) : ""}</td>
                   <td className="p-2">
                     <div className="flex items-center gap-3">
@@ -71,6 +72,7 @@ export default async function Postulaciones({ searchParams }: { searchParams: Pr
                           Imprimir
                         </a>
                       )}
+                      <EnlaceEditar id={f.id} validada={f.estado === "valido"} className={`inline-flex min-h-11 items-center ${enlace}`} etiqueta={`Editar la postulación ${f.radicado}`}>Editar</EnlaceEditar>
                       <Link href={`/postulaciones/${f.id}#documentos`} className={`inline-flex min-h-11 items-center ${enlace}`} aria-label={`Documentos de la postulación ${f.radicado}`}>Documentos</Link>
                       {esAdmin && <BotonBorrar id={f.id} radicado={f.radicado} nombre={f.nombre} compacto />}
                     </div>

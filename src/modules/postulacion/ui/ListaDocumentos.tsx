@@ -159,7 +159,7 @@ export function ListaDocumentos({ id, carga, alCambiar }: { id: string; carga?: 
                 const docs = (datos.documentos ?? []).filter((d) => q.opciones.some((o) => o.tipo === d.tipo));
                 const pide = (q.opciones.length > 1 ? 1 : 0) + (conPlazos && opcion.max_dias !== undefined ? 1 : 0);
                 return (
-                  <li key={k} className="flex flex-col gap-2 py-3">
+                  <li key={k} data-campo={`documentos.${k}`} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-2 py-3 focus:outline-2 focus:outline-offset-2 focus:outline-primary">
                     <div className="flex items-start gap-3">
                       <IconoEstado estado={q.estado} />
                       <div className="min-w-0 flex-1">

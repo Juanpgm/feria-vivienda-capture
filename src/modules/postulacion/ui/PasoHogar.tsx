@@ -113,7 +113,7 @@ export function PasoHogar() {
                     <td className="hidden whitespace-nowrap p-3 text-right tabular-nums sm:table-cell">{ingresos}</td>
                     <td className="p-3">
                       <div className="flex flex-col items-stretch gap-1.5 sm:flex-row sm:justify-end sm:gap-2">
-                        <Button variant="secondary" className="min-h-10 px-3 text-sm" onClick={() => editar(i)} aria-label={`Modificar integrante ${i + 1}`}>Editar</Button>
+                        <Button variant="secondary" className="min-h-10 px-3 text-sm" data-integrante={i} onClick={() => editar(i)} aria-label={`Modificar integrante ${i + 1}`}>Editar</Button>
                         <Button variant="secondary" className="min-h-10 px-3 text-sm" onClick={() => remove(i)} aria-label={`Quitar integrante ${i + 1}`}>Quitar</Button>
                       </div>
                     </td>

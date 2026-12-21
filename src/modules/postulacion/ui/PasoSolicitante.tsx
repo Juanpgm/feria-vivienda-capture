@@ -36,9 +36,12 @@ const AVISO_LECTURA = {
   no_leido: "No pudimos leer los datos en las fotos. Escríbalos tal como aparecen en su documento.",
 } as const;
 
-/** Step 1: photos of the identity document first (S16), read on the device to fill section 1 of the format (jefe del hogar). */
-/** `conAutorizacion` (creation): the data-treatment authorization comes first; nothing else is asked until it is given. */
-export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion }: { borradorId: string; documentoFijo: boolean; conAutorizacion: boolean }) {
+/**
+ * Step 1: photos of the identity document first (S16), read on the device to fill section 1 of the format (jefe del hogar).
+ * `conAutorizacion` (creation): the data-treatment authorization comes first; nothing else is asked until it is given.
+ * `fotoGuardada` (staff edit): URL of the photo the record holds; new photos are optional replacements.
+ */
+export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion, fotoGuardada }: { borradorId: string; documentoFijo: boolean; conAutorizacion: boolean; fotoGuardada?: (tipo: string) => string | undefined }) {
   const error = useError();
   const [genero, ocupacion, caja, sisben, nacimiento] = useWatch({ name: [P + "genero", P + "ocupacion", P + "caja_compensacion", P + "sisben", P + "lugar_nacimiento"] }) as string[];
   const { getValues, setValue } = useFormContext<FieldValues>();
@@ -87,10 +90,10 @@ export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion }: 
       )}
       {autorizado && (
       <>
-      <Grupo titulo="Identificación" descripcion="Empiece por las fotos de su documento de identidad: de ellas tomamos sus datos para que no tenga que escribirlos.">
+      <Grupo titulo="Identificación" descripcion={conAutorizacion ? "Empiece por las fotos de su documento de identidad: de ellas tomamos sus datos para que no tenga que escribirlos." : "Puede corregir cualquier dato y volver a cargar las fotos del documento."}>
         <div className="flex flex-col gap-6 sm:col-span-2">
           <div className="rounded-lg border border-border bg-surface p-4">
-            <p className="font-semibold">Sin las dos fotos no se puede registrar la postulación.</p>
+            <p className="font-semibold">{conAutorizacion ? "Sin las dos fotos no se puede registrar la postulación." : "Las fotos guardadas se conservan mientras no cargue otras."}</p>
             <p className="mt-1 text-sm text-muted">
               Primero la parte de adelante (donde sale la foto) y después la de atrás. Con buena luz, sin reflejos y el documento completo dentro del marco.
               Solo el personal autorizado de la Secretaría puede verlas.
@@ -102,7 +105,8 @@ export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion }: 
               borradorId={borradorId}
               tipo={tipo}
               errorFormulario={error(`documentos.${tipo}`)}
-              bloqueada={tipo === "documento_reverso" && !frente ? "Primero tome la foto de la parte de adelante." : undefined}
+              guardada={fotoGuardada?.(tipo)}
+              bloqueada={conAutorizacion && tipo === "documento_reverso" && !frente ? "Primero tome la foto de la parte de adelante." : undefined}
               alCambiar={() => void alCambiarFoto()}
             />
           ))}
@@ -116,7 +120,7 @@ export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion }: 
               <CampoTexto name={P + "nombre_completo"} label="Nombre completo" autoComplete="name" normalizar={nombre} />
             </div>
             <CampoSelect name={P + "tipo_documento"} label="Tipo de documento del solicitante" options={opciones(TIPOS_DOCUMENTO_SOLICITANTE)} />
-            <CampoTexto name={P + "numero_documento"} label="Número de documento" readOnly={documentoFijo} hint={documentoFijo ? "Es el documento con el que inició la postulación." : undefined} />
+            <CampoTexto name={P + "numero_documento"} label="Número de documento" readOnly={documentoFijo} hint={documentoFijo ? "Es el documento con el que inició la postulación." : "Si lo corrige, la postulación se consulta con el número nuevo."} />
             <CampoMunicipio name={P + "lugar_expedicion"} label="Lugar de expedición" />
             <CampoFecha name={P + "fecha_expedicion"} label="Fecha de expedición" max={fechaBogota()} mensajeMax="La fecha de expedición no puede ser futura" />
             <CampoFecha name={P + "fecha_nacimiento"} label="Fecha de nacimiento" max={fechaBogota()} mensajeMax="La fecha de nacimiento debe ser anterior a hoy" />

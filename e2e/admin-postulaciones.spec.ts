@@ -70,7 +70,7 @@ test("a staff member creates an incomplete postulación: it cannot be validated 
   await page.getByRole("radio", { name: "Adquisición de vivienda nueva" }).check();
   await page.getByRole("checkbox", { name: /Declaro bajo la gravedad de juramento/ }).check();
   // Signed on screen (the other way is uploading an image of a valid signature; no manual verification).
-  await expect(page.getByRole("radio", { name: "Subir imagen de la firma" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Subir archivo de la firma" })).toBeVisible();
   await expect(page.getByText("verificación manual", { exact: false })).toHaveCount(0);
   await firmar(page);
   await page.getByRole("button", { name: "Enviar postulación" }).click();
@@ -183,7 +183,9 @@ test("an official validates it with signature and confirmation of the document p
   await expect(page.getByTestId("codigo-validacion")).toHaveText(/^VAL-\d{6}-[A-Z0-9]{6}$/);
   await expect(page.getByText(/^PRUEBA E2E Funcionario \(prueba\.e2e/)).toBeVisible();
   await expect(page.getByText(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}-05:00$/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Editar datos" })).toHaveCount(0);
+  // Editing a validated one warns first (admin-edicion.spec.ts): it is a button, not a direct link.
+  await expect(page.getByRole("link", { name: "Editar postulación" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Editar postulación" })).toBeVisible();
   await expect.poll(() => page.getByRole("img", { name: "Firma del funcionario que validó" }).evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 30_000 }).toBeGreaterThan(0);
 });
 

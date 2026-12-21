@@ -170,7 +170,7 @@ export function CampoCondiciones({ name, nombreOtra, label, options, hint }: { n
             key={o.value}
             className={`flex min-h-12 items-center gap-3 rounded-lg border border-border px-3 py-2 has-checked:border-2 has-checked:border-primary has-checked:bg-surface ${bloqueada ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-surface"}`}
           >
-            <input type="checkbox" className="check" disabled={bloqueada} checked={valor.includes(o.value)} onChange={(e) => field.onChange(alternarSeleccion(valor, o.value, e.target.checked, "ninguna"))} onBlur={field.onBlur} />
+            <input type="checkbox" className="check" data-campo={o === ninguna ? name : undefined} disabled={bloqueada} checked={valor.includes(o.value)} onChange={(e) => field.onChange(alternarSeleccion(valor, o.value, e.target.checked, "ninguna"))} onBlur={field.onBlur} />
             <span className="font-medium leading-snug">{o.label}</span>
           </label>
         );

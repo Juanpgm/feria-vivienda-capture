@@ -6,7 +6,7 @@ import { FormularioPostulacion } from "@/modules/postulacion/ui/FormularioPostul
 
 export const metadata = { title: "Editar postulación" };
 
-/** S11: staff edit while not validated. Consent, declaration and signature are kept from the creation. */
+/** S11: staff edit, any approved official. A validated one is reopened first, from its detail page. Consent and declaration are kept from the creation. */
 export default async function EditarPostulacion({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ campo?: string }> }) {
   const sesion = await sesionOLogin();
   const { id } = await params;
@@ -16,5 +16,5 @@ export default async function EditarPostulacion({ params, searchParams }: { para
   if (p.estado === "valido") redirect(`/postulaciones/${id}`);
   // Plain JSON: the client form gets no Firestore types.
   const valores = JSON.parse(JSON.stringify(aValores(p)));
-  return <FormularioPostulacion uid={sesion.uid} documento={p.solicitante.numero_documento} publico={false} edicion={{ id, radicado: p.radicado, valores, campo: typeof campo === "string" && /^[a-z_]+(\.[a-z0-9_]+)+$/.test(campo) ? campo : undefined }} />;
+  return <FormularioPostulacion uid={sesion.uid} documento={p.solicitante.numero_documento} publico={false} edicion={{ id, radicado: p.radicado, valores, adjuntos: p.adjuntos ?? [], campo: typeof campo === "string" && /^[a-z_]+(\.[a-z0-9_]+)+$/.test(campo) ? campo : undefined }} />;
 }

@@ -3,6 +3,7 @@
 // The detail of a postulación in two tabs, so the data and the documents are read apart. Both panels stay mounted
 // (the documents load once); a link to #documentos (a missing document), clicked or typed in the address, opens that tab.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { enfocarCampo } from "./PorCompletar";
 
 const PESTANAS = [
   { id: "datos", titulo: "Datos del postulante" },
@@ -16,12 +17,18 @@ export function PestanasDetalle({ datos, documentos }: { datos: ReactNode; docum
 
   useEffect(() => {
     const segunHash = () => {
-      if (window.location.hash === "#documentos") setActiva("documentos");
+      if (window.location.hash.startsWith("#documentos")) abrir(window.location.hash);
+    };
+    // "#documentos" opens the tab; "#documentos.<requirement>" also goes to that requirement of the list.
+    const abrir = (hash: string) => {
+      setActiva("documentos");
+      if (hash.includes(".")) enfocarCampo(decodeURIComponent(hash.slice(1)));
     };
     segunHash();
     // next/link goes to a hash with pushState, which fires no hashchange: the click on the link opens the tab too.
     const alHacerClic = (e: MouseEvent) => {
-      if ((e.target as Element | null)?.closest('a[href="#documentos"]')) setActiva("documentos");
+      const a = (e.target as Element | null)?.closest('a[href^="#documentos"]');
+      if (a) abrir(a.getAttribute("href")!);
     };
     window.addEventListener("hashchange", segunHash);
     document.addEventListener("click", alHacerClic);

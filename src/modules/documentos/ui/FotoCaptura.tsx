@@ -28,7 +28,7 @@ export function useMiniatura(blob: Blob | undefined) {
 const puedeUsarCamara = () => !!navigator.mediaDevices?.getUserMedia;
 
 /** Capture block of ONE side of the document: native picker/camera, optional live camera on desktop, preview, retake, remove. */
-export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada, alCambiar }: { borradorId: string; tipo: TipoFoto; errorFormulario?: string; /** Why this side cannot be taken yet (the other one comes first). */ bloqueada?: string; /** A photo was just stored or removed by the person (not the repair on mount). */ alCambiar?: () => void }) {
+export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada, alCambiar, guardada }: { borradorId: string; tipo: TipoFoto; /** URL of the photo the record already holds (staff edit): shown until a new one replaces it. */ guardada?: string; errorFormulario?: string; /** Why this side cannot be taken yet (the other one comes first). */ bloqueada?: string; /** A photo was just stored or removed by the person (not the repair on mount). */ alCambiar?: () => void }) {
   const { setValue, getValues } = useFormContext<FieldValues>();
   const campo = `documentos.${tipo}`;
   const etiqueta = ETIQUETA_ADJUNTO[tipo];
@@ -101,7 +101,7 @@ export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada, alCa
 
   const mensaje = error || (bloqueada ? "" : errorFormulario);
   return (
-    <section aria-labelledby={`${id}-t`} className="flex flex-col gap-3">
+    <section aria-labelledby={`${id}-t`} data-campo={`adjuntos.${tipo}`} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-3 focus:outline-2 focus:outline-offset-4 focus:outline-primary">
       <h4 id={`${id}-t`} className="text-lg font-bold text-primary-strong">
         {PASO_FOTO[tipo].numero}. {PASO_FOTO[tipo].titulo} de la cédula
       </h4>
@@ -125,7 +125,10 @@ export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada, alCa
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-6">
         <div className="flex aspect-[3/2] w-full max-w-72 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface">
-          {!url && !procesando ? (
+          {!url && !procesando && guardada ? (
+            // eslint-disable-next-line @next/next/no-img-element -- private, uncached image behind the session
+            <img src={guardada} alt={`Foto guardada: ${etiqueta.toLowerCase()}`} className="size-full object-contain" />
+          ) : !url && !procesando ? (
             <IlustracionCedula lado={tipo} className="w-4/5" />
           ) : url ? (
             // eslint-disable-next-line @next/next/no-img-element -- blob: URL of a local file, not optimizable
@@ -136,6 +139,7 @@ export function FotoCaptura({ borradorId, tipo, errorFormulario, bloqueada, alCa
         </div>
 
         <div className="flex flex-col items-start gap-3">
+          {guardada && <p className="text-sm font-medium">{foto ? "Esta foto reemplaza a la guardada cuando guarde los cambios." : "Foto guardada. Puede cargar otra para reemplazarla."}</p>}
           {foto && (
             <p className="text-sm text-muted">
               {formatoTamano(foto.bytes)} · {foto.ancho} × {foto.alto} px

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { PadFirma } from "@/modules/firma/ui/PadFirma";
+import { CapturaFirma } from "@/modules/firma/ui/CapturaFirma";
 import { Button } from "@/shared/ui/Button";
 import { Field, TextInput } from "@/shared/ui/Field";
 import { AVISO_VALIDACION, CONFIRMACION_PAQUETE } from "../domain/texto";
@@ -18,9 +18,22 @@ export function BotonValidar({ id, radicado, faltantes }: { id: string; radicado
   const [paquete, setPaquete] = useState(false);
   const [folios, setFolios] = useState("");
   const [firma, setFirma] = useState("");
+  const [propia, setPropia] = useState(0); // remounts the capture with the signature taken from the account
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   const listo = responsable && paquete && !!firma && !enviando;
+
+  async function usarMiFirma() {
+    setError("");
+    const res = await fetch("/api/cuenta/firma").catch(() => null);
+    if (!res?.ok) return setError(res?.status === 404 ? "Aún no tiene una firma guardada. Fírmela aquí o guárdela en «Mi cuenta»." : "No se pudo traer su firma. Intente de nuevo.");
+    const lector = new FileReader();
+    lector.onload = () => {
+      setFirma(String(lector.result));
+      setPropia((n) => n + 1);
+    };
+    lector.readAsDataURL(await res.blob());
+  }
 
   async function validar() {
     setEnviando(true);
@@ -74,15 +87,8 @@ export function BotonValidar({ id, radicado, faltantes }: { id: string; radicado
           </div>
           <div>
             <p className="mb-2 text-sm font-semibold">Firma del funcionario</p>
-            {firma ? (
-              <div className="flex items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={firma} alt="Su firma" className="h-24 w-48 rounded-lg border border-border bg-white object-contain" />
-                <Button variant="secondary" onClick={() => setFirma("")}>Firmar de nuevo</Button>
-              </div>
-            ) : (
-              <PadFirma onConfirmar={setFirma} />
-            )}
+            <CapturaFirma key={propia} valor={firma} onCambio={setFirma} alt="Su firma" />
+            {!firma && <Button variant="secondary" className="mt-3" onClick={() => void usarMiFirma()}>Usar mi firma guardada</Button>}
           </div>
           {error && <p role="alert" className="font-medium text-danger">{error}</p>}
           <div className="flex flex-wrap gap-3">

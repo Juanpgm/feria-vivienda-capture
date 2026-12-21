@@ -13,12 +13,13 @@ import {
 } from "../domain/catalogos";
 import { AUTORIZACION_GIRO, DECLARACION, DECLARACION_TITULO, DECLARACION_VERSION, NOTA_FORMATO } from "../domain/texto";
 import { CampoEntidad, CampoMoneda, CampoSelect, Grupo } from "./campos";
-import { FirmaPostulacion } from "./FirmaPostulacion";
+import { FirmaGuardada, FirmaPostulacion } from "./FirmaPostulacion";
 
 const P = "postulacion.";
 
 /** Step 3: sections 3, 4, 4.1, 5 and 5.1 of the format; on creation also consent, sworn declaration (6) and signature. */
-export function PasoSubsidio({ creacion }: { creacion: boolean }) {
+/** `creacion`: declaration and signature close the form. On edit the signature the record holds is shown instead (`firmaGuardada`: its URL). */
+export function PasoSubsidio({ creacion, firmaGuardada }: { creacion: boolean; firmaGuardada?: string }) {
   const { register, setValue, getValues, setFocus } = useFormContext<FieldValues>();
   const registroFuentes = register(P + "fuentes");
   const error = useError();
@@ -127,12 +128,14 @@ export function PasoSubsidio({ creacion }: { creacion: boolean }) {
         </div>
       </Grupo>
 
-      {creacion && (
+      {creacion ? (
         <>
           <Declaracion />
           <FirmaPostulacion />
           <p className="text-sm text-muted">{NOTA_FORMATO}</p>
         </>
+      ) : (
+        <FirmaGuardada guardada={firmaGuardada} />
       )}
     </div>
   );

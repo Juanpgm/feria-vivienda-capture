@@ -1,5 +1,4 @@
 // Unified per-person view (S19): the postulación, what is missing, the ID photos, its validation and its history.
-import Link from "next/link";
 import { formatoCop } from "@/modules/cierre-financiero/domain/smlmv";
 import { fechaHoraBogota } from "@/shared/tiempo";
 import { IconoImpresora } from "@/shared/ui/Iconos";
@@ -11,6 +10,7 @@ import {
 import type { PostulacionVista } from "../server/postulaciones.repo";
 import { BotonBorrar } from "./BotonBorrar";
 import { BotonValidar } from "./BotonValidar";
+import { EnlaceEditar } from "./EnlaceEditar";
 import { ListaDocumentos } from "./ListaDocumentos";
 import { PestanasDetalle } from "./PestanasDetalle";
 import { QrPostulacion } from "./QrPostulacion";
@@ -20,6 +20,7 @@ const EVENTOS: Record<string, { titulo: string; punto: string }> = {
   creacion: { titulo: "Postulación registrada", punto: "bg-primary" },
   edicion: { titulo: "Datos editados", punto: "bg-accent" },
   validacion: { titulo: "Postulación validada", punto: "bg-success" },
+  reapertura: { titulo: "Validación anulada para modificar la postulación", punto: "bg-warning-text" },
   documento: { titulo: "Documento", punto: "bg-accent" },
 };
 const ACCIONES_DOCUMENTO: Record<string, string> = {
@@ -71,9 +72,9 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
   const condiciones = nombreCondiciones(s.condiciones_especiales as string[], s.condicion_otra);
   const foto = (tipo: string) => `/api/postulaciones/${p.id}/adjuntos/${tipo}`;
   // Missing data is completed in the form and listed here; missing documents are attached, and listed, in the documents tab.
-  const completar = (ruta: string) => `/postulaciones/${p.id}/editar?campo=${encodeURIComponent(ruta)}`;
+  const validada = p.estado === "valido";
   const datosFaltantes = p.faltantes.filter((f) => !f.ruta.startsWith("documentos."));
-  const documentosFaltantes = p.faltantes.length - datosFaltantes.length;
+  const documentosFaltantes = p.faltantes.filter((f) => f.ruta.startsWith("documentos."));
 
   return (
     <div className="flex flex-col gap-8">
@@ -93,11 +94,9 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
         <div className="flex flex-col items-end gap-2">
           <EstadoBadge estado={p.estado} />
           {esAdmin && <BotonBorrar id={p.id} radicado={p.radicado} nombre={String(s.nombre_completo)} despues="listado" />}
-          {p.estado === "sin_validar" && (
-            <Link href={`/postulaciones/${p.id}/editar`} className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2">
-              Editar datos
-            </Link>
-          )}
+          <EnlaceEditar id={p.id} validada={validada} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">
+            Editar postulación
+          </EnlaceEditar>
         </div>
       </header>
 
@@ -110,21 +109,17 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
                 <section aria-labelledby="faltantes" className="rounded-lg border-2 border-warning-text bg-warning-bg p-4 text-warning-text">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 id="faltantes" className="font-bold">Faltan {datosFaltantes.length} dato(s) obligatorios para validar</h2>
-                    {p.estado === "sin_validar" && (
-                      <Link href={completar(datosFaltantes[0].ruta)} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">
-                        Subsanar datos faltantes
-                      </Link>
-                    )}
+                    <EnlaceEditar id={p.id} validada={validada} campo={datosFaltantes[0].ruta} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">
+                      Subsanar datos faltantes
+                    </EnlaceEditar>
                   </div>
                   <ul className="mt-3 flex flex-col divide-y divide-warning-text/20">
                     {datosFaltantes.map((f) => (
                       <li key={f.ruta} className="flex items-center justify-between gap-3 py-1.5">
                         <span>{f.etiqueta}</span>
-                        {p.estado === "sin_validar" && (
-                          <Link href={completar(f.ruta)} className="shrink-0 font-semibold underline underline-offset-2" aria-label={`Completar: ${f.etiqueta}`}>
-                            Completar
-                          </Link>
-                        )}
+                        <EnlaceEditar id={p.id} validada={validada} campo={f.ruta} className="shrink-0 font-semibold underline underline-offset-2" etiqueta={`Completar: ${f.etiqueta}`}>
+                          Completar
+                        </EnlaceEditar>
                       </li>
                     ))}
                   </ul>
@@ -132,11 +127,21 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
               ) : (
                 <p role="status" className="rounded-lg border border-success p-3 font-semibold text-success">Todos los datos obligatorios están completos.</p>
               )}
-              {documentosFaltantes > 0 && (
-                <p className="rounded-lg border-2 border-warning-text bg-warning-bg p-3 font-semibold text-warning-text">
-                  Faltan {documentosFaltantes} documento(s) obligatorios para validar.{" "}
-                  <a href="#documentos" className="underline underline-offset-2">Verlos en Documentos aportados</a>
-                </p>
+              {documentosFaltantes.length > 0 && (
+                <div className="rounded-lg border-2 border-warning-text bg-warning-bg p-4 text-warning-text">
+                  <p className="font-semibold">
+                    Faltan {documentosFaltantes.length} documento(s) obligatorios para validar.{" "}
+                    <a href="#documentos" className="underline underline-offset-2">Verlos en Documentos aportados</a>
+                  </p>
+                  <ul className="mt-3 flex flex-col divide-y divide-warning-text/20">
+                    {documentosFaltantes.map((f) => (
+                      <li key={f.ruta} className="flex items-center justify-between gap-3 py-1.5">
+                        <span>{f.etiqueta}</span>
+                        <a href={`#${f.ruta}`} aria-label={`Adjuntar: ${f.etiqueta}`} className="shrink-0 font-semibold underline underline-offset-2">Adjuntar</a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
 
               <Tabla
@@ -222,9 +227,9 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
             <ListaDocumentos id={p.id} />
 
             <section aria-labelledby="fotos" className="flex flex-col gap-2">
-                <h2 id="fotos" className="text-lg font-bold text-primary-strong">Documento de identidad</h2>
+                <h2 id="fotos" className="text-lg font-bold text-primary-strong">Documento de identidad y firma</h2>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {(["documento_frente", "documento_reverso"] as const).map((t) => (
+                  {(["documento_frente", "documento_reverso"] as const).filter((t) => p.adjuntos.includes(t)).map((t) => (
                     <figure key={t} className="flex flex-col gap-1">
                       <a href={foto(t)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-border bg-surface">
                         {/* eslint-disable-next-line @next/next/no-img-element -- private, uncached image behind the session */}
@@ -234,6 +239,19 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
                     </figure>
                   ))}
                 </div>
+                {p.adjuntos.includes("firma") && (
+                  <figure className="flex w-fit flex-col gap-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- private, uncached image behind the session */}
+                    <img src={foto("firma")} alt="Firma del solicitante" className="h-28 w-56 rounded-lg border border-border bg-white object-contain" />
+                    <figcaption className="text-sm text-muted">Firma del solicitante</figcaption>
+                  </figure>
+                )}
+                {(["documento_frente", "documento_reverso", "firma"] as const).some((t) => !p.adjuntos.includes(t)) && (
+                  <p className="font-semibold text-warning-text">Faltan fotos del documento o la firma: complételas en «Editar postulación».</p>
+                )}
+                <EnlaceEditar id={p.id} validada={validada} campo="adjuntos.documento_frente" className="inline-flex min-h-11 items-center self-start font-semibold text-primary underline underline-offset-2">
+                  Volver a cargar las fotos o la firma
+                </EnlaceEditar>
               </section>
           </>
         }

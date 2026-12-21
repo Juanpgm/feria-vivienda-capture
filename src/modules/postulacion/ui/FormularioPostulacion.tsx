@@ -11,7 +11,7 @@ import { TIPOS_FOTO } from "@/modules/documentos/domain/imagen";
 import { FOTO_CAPTURADA } from "@/modules/documentos/domain/schema";
 import { cargarFoto, descartarFotos } from "@/modules/documentos/ui/fotos";
 import { aBase64 } from "@/modules/documentos/ui/subirAdjuntos";
-import { firmaParaEnviar } from "@/modules/firma/domain/schema";
+import { FIRMA_VACIA, firmaParaEnviar } from "@/modules/firma/domain/schema";
 import { ModoContext } from "@/modules/registro/ui/modo";
 import { fechaHoraBogota } from "@/shared/tiempo";
 import { Button } from "@/shared/ui/Button";
@@ -48,7 +48,7 @@ type Borrador = { id: string; paso: number; maximo: number; valores: Valores; gu
 const claveBorrador = (uid: string, documento: string) => `postulacion:${uid}:${documento}`;
 
 /** `campo`: field to open the edit on ("Completar" from the record): its step is shown and it gets the focus. */
-export type Edicion = { id: string; radicado: string; valores: Valores; campo?: string };
+export type Edicion = { id: string; radicado: string; valores: Valores; campo?: string; /** Pictures the record holds: `documento_frente`, `documento_reverso`, `firma`. */ adjuntos: string[] };
 type Resultado = { id: string; radicado: string; nombre: string; en: string; carga?: string; documentos: boolean };
 
 /** Loads the device draft for this document (a blank one otherwise), then mounts the form. */
@@ -90,9 +90,10 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
   const terminado = useRef(false);
   const enviandoRef = useRef(false); // a double tap must not send twice
   const paso = PASOS_VISIBLES[indice];
-  // On edit the consent, declaration and signature already exist; photos are optional replacements.
+  // On edit the consent and the declaration already exist; photos and signature are optional replacements.
   const seccionesDe = (i: number) => (edicion ? PASOS_VISIBLES[i].secciones.filter((s) => s !== "consentimiento" && s !== "declaracion" && s !== "firma" && s !== "documentos") : PASOS_VISIBLES[i].secciones) as Seccion[];
   const secciones = seccionesDe(indice);
+  const guardado = (tipo: string) => (edicion?.adjuntos.includes(tipo) ? `/api/postulaciones/${edicion.id}/adjuntos/${tipo}` : undefined);
 
   const resolver: Resolver<FieldValues> = async (valores) => {
     const planos = validarSecciones(valores as Valores, secciones);
@@ -193,10 +194,10 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
         if (foto) adjuntos[tipo] = await aBase64(foto.blob);
         else if (!edicion) throw new Error("La foto del documento ya no está en este equipo. Tómela de nuevo.");
       }
-      if (!edicion && v.firma?.metodo_firma === "dibujada") adjuntos.firma = String(v.firma.imagen);
+      if (v.firma?.metodo_firma === "dibujada") adjuntos.firma = String(v.firma.imagen);
       const { documentos: _d, firma, ...resto } = v; // eslint-disable-line @typescript-eslint/no-unused-vars
       // Drawn on screen or uploaded as an image: always a signature image, never a manual verification.
-      const valores = edicion ? resto : { ...resto, firma: { ...firmaParaEnviar(firma ?? {}), origen: firma?.origen === "imagen" ? "imagen" : "pantalla" } };
+      const valores = edicion && !adjuntos.firma ? resto : { ...resto, firma: { ...firmaParaEnviar(firma ?? {}), origen: firma?.origen === "imagen" ? "imagen" : "pantalla" } };
       const res = await fetch(edicion ? `/api/postulaciones/${edicion.id}` : "/api/postulaciones", {
         method: edicion ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -221,7 +222,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
       await Promise.resolve().then(() => Promise.all([del(claveBorrador(uid, documento)), descartarFotos(inicial.id)])).catch(() => undefined);
       if (edicion) {
         // Saved: stay in the form and open the documents, whose checklist now follows the saved data.
-        form.reset(getValues());
+        form.reset({ ...getValues(), firma: { ...FIRMA_VACIA }, documentos: { documento_frente: "", documento_reverso: "" } }); // what was loaded is stored now: do not send it twice
         router.refresh();
         ir(INDICE_DOCUMENTOS);
         return;
@@ -281,7 +282,7 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
           <BarraAvance />
         </div>
 
-          {edicion && <PorCompletar alIr={irACampo} />}
+          {edicion && <PorCompletar alIr={irACampo} adjuntos={edicion.adjuntos} />}
           <header className="mb-8 border-l-4 border-accent pl-4">
             {edicion && <p className="mb-1 text-sm font-semibold text-muted">Editando la postulación {edicion.radicado}</p>}
             <p className="text-sm font-semibold text-primary">Paso {indice + 1} de {edicion ? PASOS_VISIBLES.length : PASOS.length}, unos {paso.minutos} minutos</p>
@@ -306,9 +307,9 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
                 <button type="button" onClick={empezarDeCero} className="font-semibold text-primary underline underline-offset-2">Empezar de cero</button>
               </div>
             )}
-            {indice === 0 && <PasoSolicitante borradorId={inicial.id} documentoFijo={!!documento} conAutorizacion={!edicion} />}
+            {indice === 0 && <PasoSolicitante borradorId={inicial.id} documentoFijo={!!documento && !edicion} conAutorizacion={!edicion} fotoGuardada={guardado} />}
             {indice === 1 && <PasoHogar />}
-            {indice === 2 && <PasoSubsidio creacion={!edicion} />}
+            {indice === 2 && <PasoSubsidio creacion={!edicion} firmaGuardada={guardado("firma")} />}
           </form>
       </div>
 
@@ -318,7 +319,11 @@ function Formulario({ uid, documento, inicial, publico, edicion }: { uid: string
             Atrás
           </Button>
           {indice < PASOS.length - 1 ? (
-            <Button onClick={siguiente} className="px-6">Siguiente</Button>
+            <>
+              <Button onClick={siguiente} disabled={enviando} className="px-6">Siguiente</Button>
+              {/* A single correction does not have to go through the other steps. */}
+              {edicion && <Button variant="secondary" onClick={enviar} disabled={enviando}>{enviando ? "Guardando…" : "Guardar cambios"}</Button>}
+            </>
           ) : indice === PASOS.length - 1 ? (
             <Button onClick={enviar} disabled={enviando} className="px-6">
               {enviando ? "Enviando…" : edicion ? "Guardar y continuar" : "Enviar postulación"}
