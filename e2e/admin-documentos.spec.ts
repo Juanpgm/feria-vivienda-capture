@@ -9,9 +9,10 @@ import { dibujarFirma } from "./ayudas-envio";
 import { autorizar, fotos, llenarIntegrante, llenarTitular } from "./ayudas-postulacion";
 
 const ex = { exact: true } as const;
-const SUFIJO = String(Date.now() % 100).padStart(2, "0");
-const DOC = `99900001${SUFIJO}`;
-const MIEMBRO = `11000001${SUFIJO}`;
+// Four digits of the clock: a rerun on a database that still holds earlier test postulaciones must not collide with them.
+const SUFIJO = String(Date.now() % 10_000).padStart(4, "0");
+const DOC = `999000${SUFIJO}`;
+const MIEMBRO = `110000${SUFIJO}`;
 const CONVOCATORIA = "PRUEBA E2E documentos";
 const dia = (desplazo: number) => new Date(Date.now() - 5 * 3_600_000 + desplazo * 86_400_000).toISOString().slice(0, 10);
 let detalle = "";
