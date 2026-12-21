@@ -2,9 +2,9 @@
 // signed validation -> list, public status and metrics. Test data: documents 99900001xx, names "PRUEBA E2E"; it is
 // deleted afterwards with context/limpiar-postulaciones.mjs. Needs .auth/state.json of an approved admin.
 import { writeFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import { hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
+import { ESTADO_AUTH, hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
 import { dibujarFirma } from "./ayudas-envio";
 import { autorizar, fotos, llenarIntegrante, llenarTitular } from "./ayudas-postulacion";
 
@@ -14,8 +14,20 @@ const MIEMBRO = `11000001${String(Date.now() % 100).padStart(2, "0")}`;
 let detalle = "";
 
 test.describe.configure({ mode: "serial" });
-test.beforeAll(() => {
+// These tests are about the data flow, and the documents are demanded by default: a stored convocatoria without a
+// documents profile asks for none while they run, and it is withdrawn afterwards so production goes back to the default.
+const conConvocatoria = async (browser: Browser, convocatoria: object | null) => {
+  const contexto = await browser.newContext({ storageState: ESTADO_AUTH, baseURL: test.info().project.use.baseURL });
+  const r = await contexto.request.put("/api/postulaciones/convocatoria", { data: { convocatoria } });
+  await contexto.close();
+  return r.status();
+};
+test.beforeAll(async ({ browser }) => {
   if (!hayEstadoAuth()) throw new Error(MENSAJE_SIN_SESION);
+  expect(await conConvocatoria(browser, { nombre: "PRUEBA E2E sin documentos", apertura: "2026-10-29", cierre: "2099-12-31", perfil_documentos: null, exigir_documentos: false })).toBe(200);
+});
+test.afterAll(async ({ browser }) => {
+  expect(await conConvocatoria(browser, null), "the test convocatoria must be withdrawn").toBe(200);
 });
 
 async function firmar(page: Page) {
