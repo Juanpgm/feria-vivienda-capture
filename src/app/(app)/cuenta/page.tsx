@@ -25,6 +25,8 @@ export default async function CuentaPage() {
           celular: u?.celular ?? null,
           cedula: u?.cedula ?? null,
           cargo: u?.cargo ?? null,
+          tiene_firma: !!u?.firma_key,
+          tiene_cedula: !!u?.cedula_key,
           solicitud: solicitud && { rol_solicitado: solicitud.rol_solicitado, motivo: solicitud.motivo },
           solicitables: rolesSolicitables(sesion.rol),
           visitas,

@@ -47,7 +47,10 @@ export const claveFirmaCiudadano = (codigo: string, documento: string) =>
 export const claveCroquis = (codigo: string, n: number, tipo: string) => enVisita(codigo, CARPETAS.croquis, `${codigo}_${pad2(n)}.${extensionDe(tipo)}`);
 
 /** Firebase uids are [A-Za-z0-9]; anything else is replaced so a uid can never change the folder layout. */
-export const claveFirmaInspector = (uid: string) => `inspectores/${uid.replace(/[^A-Za-z0-9_-]/g, "-")}/firma.png`;
+const carpetaPersona = (uid: string) => `inspectores/${uid.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+export const claveFirmaInspector = (uid: string) => `${carpetaPersona(uid)}/firma.png`;
+/** Own identity document of an account, next to its signature. Without extension: the content may be PDF, JPG or PNG. */
+export const claveCedula = (uid: string) => `${carpetaPersona(uid)}/cedula`;
 
 /** `conteos` = photos per quantity row. Photos are optional (decision 2026-11-21); only the maximums apply. */
 export function erroresFotos(conteos: number[]): string[] {

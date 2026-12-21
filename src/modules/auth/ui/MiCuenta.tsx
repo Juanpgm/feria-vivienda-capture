@@ -10,6 +10,7 @@ import { Card } from "@/shared/ui/Card";
 import { Field, TextArea, TextInput } from "@/shared/ui/Field";
 import { Select } from "@/shared/ui/Select";
 import { ETIQUETA_ROL, MOTIVO_MAX, type Rol } from "../domain/roles";
+import { MiCedula, MiFirma } from "./MisArchivos";
 import { post } from "./post";
 
 export type DatosCuenta = {
@@ -20,6 +21,9 @@ export type DatosCuenta = {
   celular: string | null;
   cedula: string | null;
   cargo: string | null;
+  /** Own signature and identity document already stored. */
+  tiene_firma: boolean;
+  tiene_cedula: boolean;
   solicitud: { rol_solicitado: Rol; motivo: string } | null;
   solicitables: Rol[];
   /** Inspectors only: their visits for "Mis visitas" (S9 9.4). */
@@ -196,6 +200,12 @@ export function MiCuenta({ d }: { d: DatosCuenta }) {
       </p>
       <Card title="Mis datos">
         <FormDatos d={d} />
+      </Card>
+      <Card title="Mi firma">
+        <MiFirma guardada={d.tiene_firma} />
+      </Card>
+      <Card title="Mi cédula">
+        <MiCedula guardada={d.tiene_cedula} />
       </Card>
       <Card title="Contraseña">
         {d.proveedor === "password" ? (

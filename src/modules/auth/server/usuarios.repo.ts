@@ -20,8 +20,10 @@ export type Usuario = {
   celular?: string | null;
   cedula?: string | null;
   cargo?: string | null;
-  /** S3 key of the inspector's handwritten signature. */
+  /** S3 key of the person's handwritten signature (inspectors: used on every visit; everyone: to validate postulaciones). */
   firma_key?: string | null;
+  /** S3 key of the person's own identity document (picture or PDF). */
+  cedula_key?: string | null;
 };
 
 export const estadoDe = (u: Pick<Usuario, "esta_aprobado" | "estado">): EstadoUsuario =>
@@ -102,6 +104,10 @@ export async function actualizarPerfil(uid: string, perfil: Perfil) {
 }
 
 /** The inspector's signature was stored in S3 under `key`. */
+export async function actualizarCedula(uid: string, key: string) {
+  await col().doc(uid).set({ cedula_key: key, cedula_registrada_en: FieldValue.serverTimestamp(), actualizado_en: FieldValue.serverTimestamp() }, { merge: true });
+}
+
 export async function actualizarFirma(uid: string, key: string) {
   await col().doc(uid).set({ firma_key: key, firma_registrada_en: FieldValue.serverTimestamp(), actualizado_en: FieldValue.serverTimestamp() }, { merge: true });
 }

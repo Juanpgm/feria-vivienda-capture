@@ -5,6 +5,10 @@ import { SesionError } from "./sesion";
 
 export const respuesta = (status: number, body: Record<string, unknown>) => NextResponse.json(body, { status });
 
+/** A private file served to its owner: never cached, never interpreted as another type. */
+export const archivoPrivado = (datos: Uint8Array, mime: string) =>
+  new NextResponse(new Uint8Array(datos), { headers: { "Content-Type": mime, "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
+
 /** Maps known failures to JSON errors (Spanish); unknown ones are logged without PII. */
 export async function conErrores(fn: () => Promise<NextResponse>): Promise<NextResponse> {
   try {
