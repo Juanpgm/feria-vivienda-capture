@@ -6,15 +6,14 @@ import { calcularEdad } from "@/modules/composicion/domain/derivaciones";
 import { derivarIngreso, formatoCop, RANGOS_SMLMV } from "@/modules/cierre-financiero/domain/smlmv";
 import { CampoFecha } from "@/modules/registro/ui/CampoFecha";
 import { CampoTexto, useError } from "@/modules/registro/ui/campos";
-import { EDAD_MINIMA } from "@/shared/constantes";
 import { normalizarDocumento, normalizarNombre, parsearIngresoCop } from "@/shared/normalizacion/texto";
 import { fechaBogota } from "@/shared/tiempo";
 import { Button } from "@/shared/ui/Button";
 import {
-  CONDICIONES_ESPECIALES, ESTADO_CIVIL_CONYUGE, ESTADOS_CIVILES, IDENTIDADES_GENERO, MAX_INTEGRANTES, OCUPACIONES_INTEGRANTE, PARENTESCOS, TIPOS_DOCUMENTO_INTEGRANTE, opciones,
+  CONDICIONES_ESPECIALES, ESTADO_CIVIL_CONYUGE, ESTADOS_CIVILES, IDENTIDADES_GENERO, MAX_INTEGRANTES, OCUPACIONES_INTEGRANTE, PARENTESCOS, TIPOS_DOCUMENTO_INTEGRANTE, opciones, tipoDocumentoPorEdad,
 } from "../domain/catalogos";
 import { INTEGRANTE_VACIO } from "../domain/formulario";
-import { CampoMoneda, CampoMultiple, CampoSelect } from "./campos";
+import { CampoCondiciones, CampoMoneda, CampoSelect } from "./campos";
 
 const pesos = (v: unknown) => (typeof v === "string" ? (parsearIngresoCop(v) ?? 0) : 0);
 type Fila = Record<string, unknown>;
@@ -31,6 +30,8 @@ export function PasoHogar() {
   const { fields, append, remove } = useFieldArray({ control, name: "hogar.integrantes" });
   const integrantes = (useWatch({ name: "hogar.integrantes" }) as Fila[] | undefined) ?? [];
   const ingresoSolicitante = useWatch({ name: "solicitante.ingreso_mensual" });
+  const nombreSolicitante = String(useWatch({ name: "solicitante.nombre_completo" }) ?? "").trim();
+  const documentoSolicitante = [String(useWatch({ name: "solicitante.tipo_documento" }) ?? "").toUpperCase(), String(useWatch({ name: "solicitante.numero_documento" }) ?? "")].filter(Boolean).join(" ");
   const total = pesos(ingresoSolicitante) + integrantes.reduce((s, m) => s + pesos(m.ingresos), 0);
   const rango = RANGOS_SMLMV.find((r) => r.codigo === derivarIngreso(total).rango_ingresos_smlmv);
   const [abierto, setAbierto] = useState<Abierto | null>(null);
@@ -65,12 +66,11 @@ export function PasoHogar() {
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-muted">Agréguelos en este orden: cónyuge o compañero(a), hijos y otros familiares. Usted ya está registrado como jefe del hogar.</p>
+      <p className="text-muted">Agréguelos en este orden: cónyuge o compañero(a), hijos y otros familiares. Usted ya aparece primero, como jefe del hogar.</p>
       {error("hogar.integrantes") && <p role="alert" className="font-medium text-danger">{error("hogar.integrantes")}</p>}
       {conErrores.some(Boolean) && <p role="alert" className="font-medium text-danger">Complete los datos de los integrantes marcados.</p>}
 
-      {fields.length > 0 && (
-        <div className="overflow-hidden rounded-xl border border-border bg-bg">
+      <div className="overflow-hidden rounded-xl border border-border bg-bg">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">Integrantes del grupo familiar</caption>
             <thead className="bg-surface text-sm text-muted">
@@ -81,16 +81,31 @@ export function PasoHogar() {
               </tr>
             </thead>
             <tbody>
+              <tr className="bg-surface/60 align-middle">
+                <td className="min-w-0 p-3">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="truncate font-semibold text-primary-strong">{nombreSolicitante || "Postulante"}</span>
+                    <Rol destacado>Postulante</Rol>
+                  </span>
+                  <span className="block truncate text-sm text-muted">{["Jefe del hogar", documentoSolicitante].filter(Boolean).join(" · ")}</span>
+                  <span className="block text-sm tabular-nums sm:hidden">{pesos(ingresoSolicitante) ? formatoCop(pesos(ingresoSolicitante)) : "-"} al mes</span>
+                </td>
+                <td className="hidden whitespace-nowrap p-3 text-right tabular-nums sm:table-cell">{pesos(ingresoSolicitante) ? formatoCop(pesos(ingresoSolicitante)) : "-"}</td>
+                <td className="p-3 text-sm text-muted sm:text-right">Se edita en «Usted»</td>
+              </tr>
               {fields.map((f, i) => {
                 const m = integrantes[i] ?? {};
                 const nombre = String(m.nombres_apellidos ?? "").trim();
                 const parentesco = PARENTESCOS[String(m.parentesco ?? "") as keyof typeof PARENTESCOS];
-                const detalle = [parentesco, String(m.numero_documento ?? "")].filter(Boolean).join(" · ");
+                const detalle = [String(m.tipo_documento ?? "").toUpperCase(), String(m.numero_documento ?? "")].filter(Boolean).join(" ");
                 const ingresos = m.ingresos === "" || m.ingresos === undefined ? "-" : formatoCop(pesos(m.ingresos));
                 return (
                   <tr key={f.id} className="border-t border-border align-middle">
                     <td className="min-w-0 p-3">
-                      <span className="block truncate font-semibold text-primary-strong">{nombre || `Integrante ${i + 1}`}</span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="truncate font-semibold text-primary-strong">{nombre || `Integrante ${i + 1}`}</span>
+                        {parentesco && <Rol>{parentesco}</Rol>}
+                      </span>
                       <span className="block truncate text-sm text-muted">{detalle || "Sin datos"}</span>
                       <span className="block text-sm tabular-nums sm:hidden">{ingresos} al mes</span>
                       {conErrores[i] && <span className="text-sm font-semibold text-danger">Faltan datos</span>}
@@ -107,8 +122,7 @@ export function PasoHogar() {
               })}
             </tbody>
           </table>
-        </div>
-      )}
+      </div>
 
       {fields.length < MAX_INTEGRANTES ? (
         <button
@@ -151,6 +165,15 @@ export function PasoHogar() {
   );
 }
 
+/** Role of a person of the household, as a badge: the applicant stands out (filled), the rest show their kinship. */
+function Rol({ children, destacado = false }: { children: React.ReactNode; destacado?: boolean }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${destacado ? "bg-primary text-on-primary" : "border border-border bg-surface text-muted"}`}>
+      {children}
+    </span>
+  );
+}
+
 /** All the fields of one member, as compact as the format allows. Saving checks only this member. */
 function DialogoIntegrante({ abierto, puedeOtro, alGuardar, alDescartar, alQuitar }: {
   abierto: Abierto; puedeOtro: boolean; alGuardar: (otro: boolean) => Promise<boolean>; alDescartar: () => void; alQuitar: () => void;
@@ -162,16 +185,23 @@ function DialogoIntegrante({ abierto, puedeOtro, alGuardar, alDescartar, alQuita
   const P = `hogar.integrantes.${abierto.i}.`;
   const parentesco = useWatch({ name: P + "parentesco" });
   const nacimiento = useWatch({ name: P + "fecha_nacimiento" }) as string | undefined;
+  const edad = nacimiento && /^\d{4}-\d{2}-\d{2}$/.test(nacimiento) && nacimiento <= fechaBogota() ? calcularEdad(nacimiento, fechaBogota()) : null;
+  const sugerido = useRef("");
 
   useEffect(() => dialogo.current?.showModal(), []);
 
-  // Suggestions that save a tap, only into empty fields: an adult has C.C., a minor is single.
+  // Suggestions that save a tap. The document type follows the age (R.C. under 7, T.I. under 18, C.C. from 18) while the
+  // person has not picked another one; a minor is single when nothing is chosen.
   useEffect(() => {
-    if (!nacimiento || !/^\d{4}-\d{2}-\d{2}$/.test(nacimiento)) return;
-    const adulto = calcularEdad(nacimiento, fechaBogota()) >= EDAD_MINIMA;
-    if (adulto && !getValues(P + "tipo_documento")) setValue(P + "tipo_documento", "cc");
-    if (!adulto && !getValues(P + "estado_civil")) setValue(P + "estado_civil", "soltero");
-  }, [nacimiento, P, getValues, setValue]);
+    if (edad === null) return;
+    const actual = String(getValues(P + "tipo_documento") ?? "");
+    const tipo = tipoDocumentoPorEdad(edad);
+    if (!actual || actual === sugerido.current) {
+      setValue(P + "tipo_documento", tipo, { shouldDirty: true });
+      sugerido.current = tipo;
+    }
+    if (edad < 18 && !getValues(P + "estado_civil")) setValue(P + "estado_civil", "soltero");
+  }, [edad, P, getValues, setValue]);
 
   async function guardar(otro: boolean) {
     if (cerrando.current) return;
@@ -189,7 +219,7 @@ function DialogoIntegrante({ abierto, puedeOtro, alGuardar, alDescartar, alQuita
       onClose={() => {
         if (!cerrando.current) alDescartar();
       }}
-      className="m-0 h-dvh max-h-none w-full max-w-none flex-col bg-bg p-0 text-text backdrop:bg-black/50 open:flex sm:m-auto sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:w-[min(40rem,calc(100%-2rem))] sm:rounded-xl sm:border sm:border-border"
+      className="m-0 h-dvh max-h-none w-full max-w-none flex-col bg-bg p-0 text-text backdrop:bg-black/50 open:flex sm:m-auto sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:w-[min(44rem,calc(100%-2rem))] sm:rounded-xl sm:border sm:border-border"
     >
       <header className="flex items-center justify-between gap-2 border-b border-border p-3">
         <h2 id={tituloId} className="text-lg font-bold text-primary-strong">
@@ -198,14 +228,33 @@ function DialogoIntegrante({ abierto, puedeOtro, alGuardar, alDescartar, alQuita
         <Button variant="secondary" className="min-h-10 px-3" onClick={() => dialogo.current?.close()}>Cancelar</Button>
       </header>
 
-      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">
+      {/* Short labels so every one fits on a line and the two columns line up; the dialog title already says "integrante". */}
+      <div className="grid min-h-0 flex-1 content-start gap-x-4 gap-y-5 overflow-y-auto p-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <CampoTexto name={P + "nombres_apellidos"} label="Nombre completo" autoComplete="off" normalizar={(v) => (v.trim() ? normalizarNombre(v) : null)} />
         </div>
         <CampoSelect name={P + "parentesco"} label="Parentesco" options={opciones(PARENTESCOS)} />
-        <CampoFecha name={P + "fecha_nacimiento"} label="Fecha de nacimiento del integrante" max={fechaBogota()} mensajeMax="La fecha de nacimiento no puede ser futura" />
-        <CampoSelect name={P + "tipo_documento"} label="Tipo de documento (TD)" options={opciones(TIPOS_DOCUMENTO_INTEGRANTE)} />
-        <CampoTexto name={P + "numero_documento"} label="Número de documento del integrante" inputMode="numeric" normalizar={(v) => normalizarDocumento(v) || null} />
+        <CampoFecha
+          name={P + "fecha_nacimiento"}
+          label="Fecha de nacimiento"
+          ayuda="Día, mes y año de nacimiento de esta persona. Con ella se calcula la edad y se sugiere el tipo de documento."
+          hint={edad === null ? undefined : `Edad: ${edad < 1 ? "menos de 1 año" : edad === 1 ? "1 año" : `${edad} años`}`}
+          max={fechaBogota()}
+          mensajeMax="La fecha de nacimiento no puede ser futura"
+        />
+        <CampoSelect
+          name={P + "tipo_documento"}
+          label="Tipo de documento"
+          ayuda="Mayores de 18 años: C.C. o C.E. Menores: registro civil (R.C.), tarjeta de identidad (T.I.) o NUIP (M.E.). Se sugiere según la edad; puede cambiarlo."
+          options={opciones(TIPOS_DOCUMENTO_INTEGRANTE)}
+        />
+        <CampoTexto
+          name={P + "numero_documento"}
+          label="Número de documento"
+          ayuda="El número del documento de esta persona, sin puntos ni espacios. Para menores, el NUIP o el número de la tarjeta de identidad."
+          inputMode="numeric"
+          normalizar={(v) => normalizarDocumento(v) || null}
+        />
         <CampoSelect
           name={P + "estado_civil"}
           label="Estado civil"
@@ -213,11 +262,11 @@ function DialogoIntegrante({ abierto, puedeOtro, alGuardar, alDescartar, alQuita
           disabled={parentesco === "conyuge"}
           hint={parentesco === "conyuge" ? "Para cónyuge o compañero(a) es casado(a) o unión marital de hecho." : undefined}
         />
-        <CampoSelect name={P + "ocupacion"} label="Ocupación del integrante" options={opciones(OCUPACIONES_INTEGRANTE)} />
+        <CampoSelect name={P + "ocupacion"} label="Ocupación" ayuda="A qué se dedica principalmente esta persona: hogar, empleado, pensionado, estudiante, independiente o desempleado." options={opciones(OCUPACIONES_INTEGRANTE)} />
         <CampoSelect name={P + "identidad_genero"} label="Identidad de género" options={opciones(IDENTIDADES_GENERO)} />
         <CampoMoneda name={P + "ingresos"} label="Ingresos al mes" hint="Escriba 0 si no tiene" />
         <div className="sm:col-span-2">
-          <CampoMultiple name={P + "condiciones_especiales"} label="Condición especial" options={opciones(CONDICIONES_ESPECIALES)} exclusiva="ninguna" />
+          <CampoCondiciones name={P + "condiciones_especiales"} nombreOtra={P + "condicion_otra"} label="Condición especial" options={opciones(CONDICIONES_ESPECIALES)} hint="Marque todas las que apliquen. Si marca alguna, es posible que le pidamos un documento que la soporte." />
         </div>
       </div>
 

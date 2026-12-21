@@ -166,7 +166,7 @@ export function operacionesFormato(p: EntradaFormato): Operacion[] {
     fechaEn(m.fecha_nacimiento, `H${f}`, `I${f}`, `J${f}`);
     t(`K${f}`, str(m.tipo_documento).toUpperCase(), { centro: true });
     t(`L${f}:M${f}`, m.numero_documento, { centro: true });
-    t(`N${f}`, m.condiciones_especiales.filter((c) => c !== "ninguna").map((c) => numeroEn(CONDICIONES_ESPECIALES, c)).join(","), { centro: true, tam: 5.5 });
+    t(`N${f}`, m.condiciones_especiales.filter((c) => c !== "ninguna" && c !== "otro").map((c) => numeroEn(CONDICIONES_ESPECIALES, c)).join(","), { centro: true, tam: 5.5 });
     t(`O${f}`, numeroEn(PARENTESCOS, m.parentesco), { centro: true });
     t(`P${f}`, CODIGO_ESTADO_CIVIL[m.estado_civil ?? ""], { centro: true });
     t(`Q${f}`, CODIGO_OCUPACION[m.ocupacion ?? ""], { centro: true });

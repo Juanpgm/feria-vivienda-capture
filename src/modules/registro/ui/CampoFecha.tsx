@@ -13,8 +13,8 @@ import { useError } from "./campos";
  * The calendar button opens the native picker of the browser through a visually hidden date input.
  */
 export function CampoFecha({
-  name, label, hint, max, mensajeMax,
-}: { name: string; label: string; hint?: string; max?: string; mensajeMax?: string }) {
+  name, label, hint, ayuda, max, mensajeMax,
+}: { name: string; label: string; hint?: string; ayuda?: string; max?: string; mensajeMax?: string }) {
   const { control } = useFormContext<FieldValues>();
   const errorForm = useError()(name);
   const nativo = useRef<HTMLInputElement>(null);
@@ -49,7 +49,7 @@ export function CampoFecha({
               ? (mensaje ?? "Ingrese la fecha (DD/MM/AAAA)")
               : errorForm;
         return (
-          <Field label={label} hint={hint ?? "Día, mes y año. Ejemplo: 15/03/1985"} error={error}>
+          <Field label={label} hint={hint ?? "Día, mes y año. Ejemplo: 15/03/1985"} ayuda={ayuda} error={error}>
             {(a11y) => (
               <div className="relative flex gap-2">
                 <input

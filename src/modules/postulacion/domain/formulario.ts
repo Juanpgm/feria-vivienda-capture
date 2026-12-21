@@ -4,7 +4,7 @@ import { CODIGOS_FUENTES } from "./catalogos";
 import { conNombreCompleto, type Valores } from "./armar";
 
 export const INTEGRANTE_VACIO = {
-  nombres_apellidos: "", fecha_nacimiento: "", tipo_documento: "", numero_documento: "", condiciones_especiales: [] as string[],
+  nombres_apellidos: "", fecha_nacimiento: "", tipo_documento: "", numero_documento: "", condiciones_especiales: [] as string[], condicion_otra: "",
   parentesco: "", estado_civil: "", ocupacion: "", identidad_genero: "", ingresos: "",
 };
 
@@ -18,7 +18,7 @@ export function valoresIniciales(documento: string, tipo = "cc"): Valores {
       direccion: "", direccion_catastral: "", codigo_division: "", id_barrio_vereda: "", estrato: "", latitud: "", longitud: "", anios_residencia: "",
       telefono: "", telefono_pais: "CO", correo: "", empresa: "", telefono_empresa: "", telefono_empresa_pais: "CO",
       notificacion_electronica: "", caja_compensacion: "", caja_cual: "", sisben: "", sisben_grupo: "", sisben_subgrupo: "",
-      condiciones_especiales: [],
+      condiciones_especiales: [], condicion_otra: "",
     },
     documentos: { documento_frente: "", documento_reverso: "" },
     hogar: { integrantes: [] },

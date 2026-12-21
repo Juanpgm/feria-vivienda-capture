@@ -66,7 +66,9 @@ export function EstadoBadge({ estado }: { estado: keyof typeof ESTADOS_POSTULACI
 export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista; esAdmin?: boolean }) {
   const s = p.solicitante;
   const po = p.postulacion;
-  const condiciones = (s.condiciones_especiales as string[]).map((c) => de(CONDICIONES_ESPECIALES, c) as string);
+  // «Otro» is shown with what the person wrote.
+  const nombreCondiciones = (lista: string[], cual: unknown) => lista.map((c) => (c === "otro" && cual ? `Otro: ${String(cual)}` : (de(CONDICIONES_ESPECIALES, c) as string)));
+  const condiciones = nombreCondiciones(s.condiciones_especiales as string[], s.condicion_otra);
   const foto = (tipo: string) => `/api/postulaciones/${p.id}/adjuntos/${tipo}`;
   // Missing documents are attached on this page; missing data is completed in the form.
   const completar = (ruta: string) => (ruta.startsWith("documentos.") ? "#documentos" : `/postulaciones/${p.id}/editar?campo=${encodeURIComponent(ruta)}`);
@@ -165,7 +167,7 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
                             <td className="p-2">{texto(de(ESTADOS_CIVILES, m.estado_civil))}</td>
                             <td className="p-2">{texto(de(OCUPACIONES_INTEGRANTE, m.ocupacion))}</td>
                             <td className="p-2">{texto(de(IDENTIDADES_GENERO, m.identidad_genero))}</td>
-                            <td className="p-2">{texto(m.condiciones_especiales.map((c) => de(CONDICIONES_ESPECIALES, c) as string))}</td>
+                            <td className="p-2">{texto(nombreCondiciones(m.condiciones_especiales, m.condicion_otra))}</td>
                             <td className="p-2 tabular-nums">{dinero(m.ingresos)}</td>
                           </tr>
                         ))}

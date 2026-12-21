@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { dibujarFirma } from "./ayudas-envio";
 import { entradaFoto } from "./ayudas";
 import { imagenGrande, imagenPequena } from "./imagenes";
-import { autorizar, combo, fotos, llenarTitular, responder, varias } from "./ayudas-postulacion";
+import { autorizar, combo, condiciones, fotos, llenarTitular, responder } from "./ayudas-postulacion";
 
 const exacto = { exact: true } as const;
 const DOC = "1144555666";
@@ -33,7 +33,7 @@ async function servidor(page: Page, { existe = false } = {}) {
   });
   // No convocatoria stored: the checklist still comes, with nothing demanded and no deadlines.
   await page.route("**/api/postulaciones/*/requisitos", (r) =>
-    r.fulfill({ json: { convocatoria: null, editable: true, documentos: [], requisitos: [
+    r.fulfill({ json: { convocatoria: null, exigir_documentos: true, editable: true, documentos: [], requisitos: [
       { codigo: "cedula_titular", etiqueta: "Cédula de ciudadanía del titular", persona: "titular", numeral: 1, obligatorio: true, motivo: "", estado: "pendiente", opciones: [{ tipo: "cedula_titular", etiqueta: "Cédula de ciudadanía" }] },
     ] } }));
   return envios;
@@ -77,6 +77,8 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   const envios = await servidor(page);
   await abrir(page);
   await expect(page.getByRole("heading", { level: 2, name: "Datos del solicitante" })).toBeVisible();
+  // The stepper already shows the documents step, locked until the postulación exists.
+  await expect(page.getByRole("navigation", { name: "Pasos de la postulación" }).getByRole("button", { name: "Documentos" })).toBeDisabled();
 
   // The authorization comes first: without it nothing else is asked and the step cannot be passed.
   await expect(page.getByLabel("Nombre completo", exacto)).toHaveCount(0);
@@ -180,7 +182,20 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   await page.getByLabel("Ocupación", exacto).selectOption("independiente");
   await responder(page, "¿Está afiliado a una caja de compensación?", "No");
   await responder(page, "¿Está afiliado al Sisbén?", "No");
-  await varias(page, "Condición especial del solicitante", ["Ninguna"]);
+  // Special conditions are all in view, «Ninguna» first: it locks the rest, and «Otro» asks which one.
+  const cond = page.getByRole("group", { name: /^Condición especial del solicitante/ });
+  await expect(cond.getByRole("checkbox").first()).toHaveAccessibleName("Ninguna");
+  await expect(cond.getByRole("checkbox", { name: "Campesino", ...exacto })).toBeEnabled();
+  await cond.getByRole("checkbox", { name: "Ninguna", ...exacto }).check();
+  await expect(cond.getByRole("checkbox", { name: "Campesino", ...exacto })).toBeDisabled();
+  await cond.getByRole("checkbox", { name: "Ninguna", ...exacto }).uncheck();
+  await cond.getByRole("checkbox", { name: "Otro", ...exacto }).check();
+  await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
+  await expect(cond.getByText("Escriba cuál es la otra condición especial")).toBeVisible();
+  await cond.getByLabel("¿Cuál otra condición especial?", exacto).fill("Cuidadora de familiar");
+  await cond.getByRole("checkbox", { name: "Otro", ...exacto }).uncheck();
+  await expect(cond.getByLabel("¿Cuál otra condición especial?", exacto)).toHaveCount(0);
+  await condiciones(page, "Condición especial del solicitante", ["Ninguna"]);
   await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
 
   // Step by step: going back is free, but a section left incomplete blocks going forward (also from the step bar).
@@ -198,8 +213,8 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   await page.getByRole("button", { name: "+ Agregar integrante" }).click();
   const integrante = page.getByRole("dialog", { name: "Agregar integrante 1" });
   await integrante.getByLabel("Nombre completo", exacto).fill("luis pérez");
-  await integrante.getByLabel("Fecha de nacimiento del integrante", exacto).fill("01062015");
-  await integrante.getByLabel("Tipo de documento (TD)", exacto).selectOption("cc");
+  await integrante.getByLabel("Fecha de nacimiento", exacto).fill("01062015");
+  await integrante.getByLabel("Tipo de documento", exacto).selectOption("cc");
   await integrante.getByLabel("Ingresos al mes", exacto).fill("300.000");
   // A spouse is married or in a marital union (fixed); heterosexual is not a gender identity; conditions are multiple.
   await integrante.getByLabel("Parentesco", exacto).selectOption("conyuge");
@@ -212,14 +227,14 @@ test("a new postulación goes through the 3 steps and is sent with photos, signa
   await integrante.getByRole("button", { name: "Guardar", ...exacto }).click();
   await expect(integrante.getByText("Ingrese el número de documento")).toBeVisible();
   await expect(page.getByLabel("Teléfono o celular", exacto)).toHaveCount(0);
-  await integrante.getByLabel("Número de documento del integrante", exacto).fill("1100000001");
+  await integrante.getByLabel("Número de documento", exacto).fill("1100000001");
   await integrante.getByLabel("Estado civil", exacto).selectOption("soltero");
-  await integrante.getByLabel("Ocupación del integrante", exacto).selectOption("estudiante");
+  await integrante.getByLabel("Ocupación", exacto).selectOption("estudiante");
   await integrante.getByLabel("Identidad de género", exacto).selectOption("cis_masculino");
-  await varias(page, "Condición especial", ["Persona con discapacidad", "Población joven"]);
+  await condiciones(page, "Condición especial", ["Persona con discapacidad", "Población joven"]);
   await integrante.getByRole("button", { name: "Guardar", ...exacto }).click();
   await expect(integrante.getByText("Un menor de 18 años se identifica con R.C., T.I. o NUIP (M.E.)")).toBeVisible();
-  await integrante.getByLabel("Tipo de documento (TD)", exacto).selectOption("ti");
+  await integrante.getByLabel("Tipo de documento", exacto).selectOption("ti");
   await integrante.getByRole("button", { name: "Guardar", ...exacto }).click();
   // The member is now a row of the table, with its kinship, document and income.
   const tabla = page.getByRole("table", { name: "Integrantes del grupo familiar" });
@@ -319,21 +334,33 @@ test("household members are a table: cancelling leaves nothing, editing can be u
   await llenarTitular(page, { nombre: "Ana Prueba" });
   await fotos(page);
   await page.getByRole("button", { name: "Siguiente", ...exacto }).click();
-  await expect(page.getByRole("table")).toHaveCount(0);
+  // The applicant is always the first row, marked as such; with no members there is nothing else.
+  const tabla = page.getByRole("table", { name: "Integrantes del grupo familiar" });
+  await expect(tabla.getByRole("row")).toHaveCount(2); // header + applicant
+  await expect(tabla.getByRole("row").nth(1)).toContainText("Ana Prueba");
+  await expect(tabla.getByRole("row").nth(1).getByText("Postulante", exacto)).toBeVisible();
 
   // Cancel on a new member: no row, nothing left half done.
   await page.getByRole("button", { name: "+ Agregar integrante" }).click();
   const dialogo = page.getByRole("dialog", { name: "Agregar integrante 1" });
   await dialogo.getByLabel("Nombre completo", exacto).fill("Luis Pérez");
   await dialogo.getByRole("button", { name: "Cancelar", ...exacto }).click();
-  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(tabla.getByRole("row")).toHaveCount(2);
 
-  // Suggestions into empty fields: an adult gets C.C., a minor is single.
+  // The age is worked out from the birth date, and the document type follows it until the person picks another one.
   await page.getByRole("button", { name: "+ Agregar integrante" }).click();
-  await dialogo.getByLabel("Fecha de nacimiento del integrante", exacto).fill("01061985");
-  await expect(dialogo.getByLabel("Tipo de documento (TD)", exacto)).toHaveValue("cc");
-  await dialogo.getByLabel("Fecha de nacimiento del integrante", exacto).fill("01062015");
+  const tipo = dialogo.getByLabel("Tipo de documento", exacto);
+  await dialogo.getByLabel("Fecha de nacimiento", exacto).fill("01061985");
+  await expect(tipo).toHaveValue("cc");
+  await expect(dialogo.getByText(/^Edad: \d+ años$/)).toBeVisible();
+  await dialogo.getByLabel("Fecha de nacimiento", exacto).fill("01062015");
+  await expect(tipo).toHaveValue("ti");
   await expect(dialogo.getByLabel("Estado civil", exacto)).toHaveValue("soltero");
+  await dialogo.getByLabel("Fecha de nacimiento", exacto).fill("01062024");
+  await expect(tipo).toHaveValue("rc");
+  await tipo.selectOption("me");
+  await dialogo.getByLabel("Fecha de nacimiento", exacto).fill("01061985");
+  await expect(tipo).toHaveValue("me"); // a choice of the person is never overwritten
   await dialogo.getByRole("button", { name: "Cancelar", ...exacto }).click();
 
   // "Guardar y agregar otro" saves one and opens the next.
@@ -342,7 +369,6 @@ test("household members are a table: cancelling leaves nothing, editing can be u
   await dialogo.getByRole("button", { name: "Guardar y agregar otro", ...exacto }).click();
   await expect(page.getByRole("dialog", { name: "Agregar integrante 2" })).toBeVisible();
   await page.getByRole("dialog", { name: "Agregar integrante 2" }).getByRole("button", { name: "Cancelar", ...exacto }).click();
-  const tabla = page.getByRole("table", { name: "Integrantes del grupo familiar" });
   await expect(tabla.getByRole("row", { name: /Luis Pérez/ })).toHaveCount(1);
 
   // Editing and cancelling restores the row; saving keeps the change.
@@ -356,23 +382,23 @@ test("household members are a table: cancelling leaves nothing, editing can be u
   await edicion.getByRole("button", { name: "Guardar", ...exacto }).click();
   await expect(tabla.getByRole("row", { name: /Luis Alberto Pérez/ })).toHaveCount(1);
   await page.getByRole("button", { name: "Quitar integrante 1" }).click();
-  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(tabla.getByRole("row")).toHaveCount(2);
 });
 
 async function llenarIntegranteSinGuardar(page: Page, nombre: string, documento: string) {
   const d = page.getByRole("dialog", { name: /integrante 1$/ });
   await d.getByLabel("Nombre completo", exacto).fill(nombre);
-  await d.getByLabel("Fecha de nacimiento del integrante", exacto).fill("01062015");
+  await d.getByLabel("Fecha de nacimiento", exacto).fill("01062015");
   await d.getByLabel("Parentesco", exacto).selectOption("hijo");
-  await d.getByLabel("Tipo de documento (TD)", exacto).selectOption("ti");
-  await d.getByLabel("Número de documento del integrante", exacto).fill(documento);
-  await d.getByLabel("Ocupación del integrante", exacto).selectOption("estudiante");
+  await d.getByLabel("Tipo de documento", exacto).selectOption("ti");
+  await d.getByLabel("Número de documento", exacto).fill(documento);
+  await d.getByLabel("Ocupación", exacto).selectOption("estudiante");
   await d.getByLabel("Identidad de género", exacto).selectOption("cis_masculino");
-  await varias(page, "Condición especial", ["Ninguna"]);
+  await condiciones(page, "Condición especial", ["Ninguna"]);
   await d.getByLabel("Ingresos al mes", exacto).fill("0");
 }
 
-test("the citizen receipt closes the stepper with the documents step, optional and without dates", async ({ page }) => {
+test("the citizen receipt closes the stepper with the documents step, demanded and without dates", async ({ page }) => {
   await servidor(page);
   await abrir(page);
   await autorizar(page);
@@ -388,8 +414,8 @@ test("the citizen receipt closes the stepper with the documents step, optional a
   await expect(page.getByTestId("radicado")).toHaveText("PSE-000008");
   const pasos = page.getByRole("navigation", { name: "Pasos de la postulación" });
   await expect(pasos.locator("[aria-current=step]")).toHaveText(/Documentos/);
-  await expect(page.getByRole("heading", { name: "Paso 4: documentos de la postulación (opcional)" })).toBeVisible();
-  await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Paso 4: documentos de la postulación" })).toBeVisible();
+  await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Cédula de ciudadanía del titular", { exact: false })).toBeVisible();
   await expect(page.getByLabel("Fecha de expedición")).toHaveCount(0);
 });

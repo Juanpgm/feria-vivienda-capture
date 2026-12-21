@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { armarDatos, validarSecciones, type Valores } from "./armar";
 import { aValores } from "./formulario";
+import { tipoDocumentoPorEdad } from "./catalogos";
 import { moneda } from "./schema";
 import { DECLARACION_VERSION } from "./texto";
 
@@ -212,5 +213,41 @@ describe("integrantes: cónyuge y condiciones", () => {
   it("heterosexual is not a gender identity option (cisgénero covers it)", async () => {
     const { IDENTIDADES_GENERO } = await import("./catalogos");
     expect(Object.keys(IDENTIDADES_GENERO)).not.toContain("heterosexual");
+  });
+});
+
+describe("condición especial «Otro»", () => {
+  const conOtro = (extra: Record<string, unknown> = {}) => base({ solicitante: { ...solicitante, condiciones_especiales: ["otro"], ...extra } });
+  it("the applicant who picks «Otro» must say which one", () => {
+    expect(validarSecciones(conOtro(), ["solicitante"])["solicitante.condicion_otra"]).toMatch(/cuál/i);
+    expect(validarSecciones(conOtro({ condicion_otra: "   " }), ["solicitante"])["solicitante.condicion_otra"]).toMatch(/cuál/i);
+    const r = armarDatos(conOtro({ condicion_otra: "  Cuidadora de adulto mayor  " }));
+    expect(r.ok && r.datos.solicitante.condicion_otra).toBe("Cuidadora de adulto mayor");
+  });
+  it("what was typed is dropped when «Otro» is not chosen", () => {
+    const r = armarDatos(base({ solicitante: { ...solicitante, condiciones_especiales: ["discapacidad"], condicion_otra: "algo que quedó escrito" } }));
+    expect(r.ok && r.datos.solicitante.condicion_otra).toBeNull();
+  });
+  it("«Otro» combines with the other conditions, but «Ninguna» still excludes everything, «Otro» included", () => {
+    const r = armarDatos(conOtro({ condiciones_especiales: ["discapacidad", "otro"], condicion_otra: "Cuidadora" }));
+    expect(r.ok && r.datos.solicitante.condiciones_especiales).toEqual(["discapacidad", "otro"]);
+    expect(validarSecciones(conOtro({ condiciones_especiales: ["ninguna", "otro"], condicion_otra: "x" }), ["solicitante"])["solicitante.condiciones_especiales"]).toMatch(/Ninguna/);
+  });
+  it("a household member works the same way", () => {
+    const sin = validarSecciones(base({ hogar: { integrantes: [integrante({ condiciones_especiales: ["otro"] })] } }), ["hogar"]);
+    expect(sin["hogar.integrantes.0.condicion_otra"]).toMatch(/cuál/i);
+    const r = armarDatos(base({ hogar: { integrantes: [integrante({ condiciones_especiales: ["otro"], condicion_otra: "Cuidador" }), integrante({ numero_documento: "1100000002", condicion_otra: "viejo" })] } }));
+    expect(r.ok && r.datos.hogar.integrantes.map((m) => m.condicion_otra)).toEqual(["Cuidador", null]);
+  });
+});
+
+describe("tipo de documento sugerido por la edad", () => {
+  it("registro civil hasta los 6 años, tarjeta de identidad de 7 a 17, cédula desde los 18", () => {
+    expect([0, 6, 7, 17, 18, 80].map(tipoDocumentoPorEdad)).toEqual(["rc", "rc", "ti", "ti", "cc", "cc"]);
+  });
+  it("lo que sugiere siempre es válido para la edad: un adulto con C.C., un menor con R.C. o T.I.", async () => {
+    const { DOCUMENTOS_ADULTO } = await import("./catalogos");
+    for (const edad of [0, 3, 7, 12, 17]) expect(DOCUMENTOS_ADULTO as readonly string[]).not.toContain(tipoDocumentoPorEdad(edad));
+    for (const edad of [18, 30, 90]) expect(DOCUMENTOS_ADULTO as readonly string[]).toContain(tipoDocumentoPorEdad(edad));
   });
 });

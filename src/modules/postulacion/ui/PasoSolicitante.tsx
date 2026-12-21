@@ -14,7 +14,7 @@ import { fechaBogota } from "@/shared/tiempo";
 import {
   CONDICIONES_ESPECIALES, GENEROS_SOLICITANTE, GRUPOS_SISBEN, OCUPACIONES_SOLICITANTE, SUBGRUPO_MAX, TIPOS_DOCUMENTO_SOLICITANTE, opciones,
 } from "../domain/catalogos";
-import { CampoMoneda, CampoMultiple, CampoMunicipio, CampoSelect, CampoSiNo, Grupo } from "./campos";
+import { CampoCondiciones, CampoMoneda, CampoMunicipio, CampoSelect, CampoSiNo, Grupo } from "./campos";
 
 const P = "solicitante.";
 const nombre = (v: string) => (v.trim() ? normalizarNombre(v) : null);
@@ -100,7 +100,7 @@ export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion }: 
           </div>
         ) : <span />}
         <div className="sm:col-span-2">
-          <CampoMultiple name={P + "condiciones_especiales"} label="Condición especial del solicitante" options={opciones(CONDICIONES_ESPECIALES)} exclusiva="ninguna" />
+          <CampoCondiciones name={P + "condiciones_especiales"} nombreOtra={P + "condicion_otra"} label="Condición especial del solicitante" options={opciones(CONDICIONES_ESPECIALES)} hint="Marque todas las que apliquen. Si marca alguna, es posible que le pidamos un documento que la soporte." />
         </div>
       </Grupo>
 

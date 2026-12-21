@@ -8,6 +8,8 @@ type FieldProps = {
   label: string;
   hint?: string;
   error?: string;
+  /** Help text of the "?" button when it must differ from the one the label has by default. */
+  ayuda?: string;
   /** Receives the id and aria props to spread on the control. */
   children: (a11y: {
     id: string;
@@ -17,9 +19,9 @@ type FieldProps = {
 };
 
 /** Label + control + hint/error wiring (aria-describedby). Use with render-prop children. */
-export function Field({ label, hint, error, children }: FieldProps) {
+export function Field({ label, hint, error, ayuda: textoAyuda, children }: FieldProps) {
   const id = useId();
-  const ayuda = useAyuda(label);
+  const ayuda = useAyuda(label, textoAyuda);
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className="flex flex-col gap-1">

@@ -25,7 +25,7 @@ export const AYUDAS: Record<string, string> = {
   "Cuántos adultos mayores": "Número de personas de 60 años o más que viven en su hogar.",
   "Edad del adulto mayor": "La edad en años cumplidos de esta persona. Debe ser 60 o más.",
   "Ingreso mensual del hogar (COP)": "Sume lo que ganan en un mes todas las personas del hogar (salarios, pensiones, ayudas, trabajo por días). Escríbalo en pesos colombianos, aproximado si no sabe el valor exacto. Ejemplo: 1.500.000.",
-  "Condiciones del solicitante o su hogar": "Marque las situaciones que le apliquen a usted o a alguien de su hogar; esto puede dar prioridad en la atención. Es información sensible y solo se guarda si usted lo autorizó. Si no aplica ninguna, marque «Ninguna».",
+  "Condiciones del solicitante o su hogar": "Marque las situaciones que le apliquen a usted o a alguien de su hogar; esto puede dar prioridad en la atención. Es información sensible y solo se guarda si usted lo autorizó. Si no aplica ninguna, marque «Ninguna»; si es otra, marque «Otro» y escriba cuál.",
 
   // Vivienda
   "Dirección del inmueble": "La dirección del inmueble afectado, como se la conoce. Ejemplo: Calle 12 # 5-20, apto 301. Si es una zona rural, escriba la referencia que use.",
@@ -79,7 +79,7 @@ export const AYUDAS: Record<string, string> = {
   "Condición especial del solicitante": "Marque las condiciones que le apliquen a usted (por ejemplo, víctima del conflicto, persona con discapacidad o cabeza de hogar). Si no aplica ninguna, marque «Ninguna».",
   "Nombres y apellidos completos": "El nombre completo de esta persona, como aparece en su documento.",
   Parentesco: "Qué es esta persona de usted: cónyuge, hijo, padre, hermano, etc.",
-  "Condición especial": "Si esta persona tiene alguna condición especial (por ejemplo discapacidad, adulto mayor o víctima del conflicto). Si no, deje «Ninguna».",
+  "Condición especial": "Si esta persona tiene alguna condición especial (por ejemplo discapacidad, adulto mayor o víctima del conflicto). Si no, deje «Ninguna»; si es otra, marque «Otro» y escriba cuál.",
   "Ingresos al mes": "Lo que esta persona gana en un mes. Escriba 0 si no tiene ingresos.",
   "Fecha de nacimiento del integrante": "Día, mes y año de nacimiento de esta persona.",
   "Parentesco con el jefe del hogar": "Qué es esta persona de usted: cónyuge, hijo, padre, hermano, etc.",

@@ -38,18 +38,19 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "name"> & {
   name: string;
   label: string;
   hint?: string;
+  ayuda?: string;
   /** Returns the normalized text, or null to leave what the user typed (so the error explains it). */
   normalizar?: (v: string) => string | null | Promise<string | null>;
   /** Runs after blur normalization with the final text (e.g. to trigger a server-side check). */
   alSalir?: (valor: string) => void;
 };
 
-export function CampoTexto({ name, label, hint, normalizar, alSalir, ...input }: Props) {
+export function CampoTexto({ name, label, hint, ayuda, normalizar, alSalir, ...input }: Props) {
   const { register, setValue } = useFormContext<FieldValues>();
   const error = useError()(name);
   const r = register(name);
   return (
-    <Field label={label} hint={hint} error={error}>
+    <Field label={label} hint={hint} ayuda={ayuda} error={error}>
       {(a11y) => (
         <TextInput
           {...a11y}

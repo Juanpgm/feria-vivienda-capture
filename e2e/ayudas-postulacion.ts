@@ -16,12 +16,10 @@ export async function combo(page: Page, nombre: string, texto: string) {
   await c.press("Tab");
 }
 
-/** Multi-select: open it, toggle each option, close it. */
-export async function varias(page: Page, nombre: string, etiquetas: string[]) {
-  const c = page.getByRole("combobox", { name: nombre, ...ex });
-  await c.click();
-  for (const e of etiquetas) await page.getByRole("option", { name: e, ...ex }).click();
-  await c.press("Escape");
+/** Special conditions: a group of checkboxes (its name may carry the "?" help button after the label). */
+export async function condiciones(page: Page, nombre: string, etiquetas: string[]) {
+  const g = page.getByRole("group", { name: new RegExp(`^${nombre}(?: Ayuda: .*)?$`) });
+  for (const e of etiquetas) await g.getByRole("checkbox", { name: e, ...ex }).check();
 }
 
 /** Segmented / radio answer inside a named group. */
@@ -54,7 +52,7 @@ export async function llenarTitular(page: Page, o: { nombre?: string; direccion?
   await page.getByLabel("Ingreso mensual del solicitante", ex).fill(o.ingreso ?? "1200000");
   await responder(page, "¿Está afiliado a una caja de compensación?", "No");
   await responder(page, "¿Está afiliado al Sisbén?", "No");
-  await varias(page, "Condición especial del solicitante", o.condiciones ?? ["Ninguna"]);
+  await condiciones(page, "Condición especial del solicitante", o.condiciones ?? ["Ninguna"]);
 }
 
 export async function fotos(page: Page) {
@@ -70,14 +68,14 @@ export async function llenarIntegrante(page: Page, i: number, o: { nombre?: stri
   // "+ Agregar integrante" opens the dialog (or Editar on its row); the data goes in and Guardar closes it.
   const tarjeta = page.getByRole("dialog", { name: new RegExp(`integrante ${i + 1}$`) });
   await tarjeta.getByLabel("Nombre completo", ex).fill(o.nombre ?? "Luis Pérez");
-  await tarjeta.getByLabel("Fecha de nacimiento del integrante", ex).fill(o.nacimiento ?? "01062015");
+  await tarjeta.getByLabel("Fecha de nacimiento", ex).fill(o.nacimiento ?? "01062015");
   await tarjeta.getByLabel("Parentesco", ex).selectOption("hijo");
-  await tarjeta.getByLabel("Tipo de documento (TD)", ex).selectOption(o.td ?? "ti");
-  await tarjeta.getByLabel("Número de documento del integrante", ex).fill(o.documento ?? "1100000001");
+  await tarjeta.getByLabel("Tipo de documento", ex).selectOption(o.td ?? "ti");
+  await tarjeta.getByLabel("Número de documento", ex).fill(o.documento ?? "1100000001");
   await tarjeta.getByLabel("Estado civil", ex).selectOption("soltero");
-  await tarjeta.getByLabel("Ocupación del integrante", ex).selectOption("estudiante");
+  await tarjeta.getByLabel("Ocupación", ex).selectOption("estudiante");
   await tarjeta.getByLabel("Identidad de género", ex).selectOption("cis_masculino");
-  await varias(page, "Condición especial", o.condiciones ?? ["Ninguna"]);
+  await condiciones(page, "Condición especial", o.condiciones ?? ["Ninguna"]);
   await tarjeta.getByLabel("Ingresos al mes", ex).fill(o.ingresos ?? "0");
   await tarjeta.getByRole("button", { name: "Guardar", ...ex }).click();
   await expect(tarjeta).toBeHidden();

@@ -10,7 +10,8 @@ import { formatoCop } from "@/modules/cierre-financiero/domain/smlmv";
 import { CampoTexto, useError } from "@/modules/registro/ui/campos";
 import { parsearIngresoCop } from "@/shared/normalizacion/texto";
 import { Field } from "@/shared/ui/Field";
-import { MultiSelect } from "@/shared/ui/MultiSelect";
+import { alternarSeleccion } from "@/shared/seleccionMultiple";
+import { useAyuda } from "@/shared/ui/Ayuda";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Select, type Option } from "@/shared/ui/Select";
 
@@ -40,11 +41,11 @@ export function CampoMoneda({ name, label, hint, disabled }: { name: string; lab
   );
 }
 
-export function CampoSelect({ name, label, options, hint, disabled }: { name: string; label: string; options: Option[]; hint?: string; disabled?: boolean }) {
+export function CampoSelect({ name, label, options, hint, ayuda, disabled }: { name: string; label: string; options: Option[]; hint?: string; ayuda?: string; disabled?: boolean }) {
   const { register } = useFormContext<FieldValues>();
   const error = useError()(name);
   return (
-    <Field label={label} hint={hint} error={error}>
+    <Field label={label} hint={hint} ayuda={ayuda} error={error}>
       {(a11y) => <Select {...a11y} options={options} disabled={disabled} {...register(name)} />}
     </Field>
   );
@@ -147,16 +148,47 @@ export function CampoEntidad({ name, label, tipos }: { name: string; label: stri
   );
 }
 
-export function CampoMultiple({ name, label, options, exclusiva, hint }: { name: string; label: string; options: Option[]; exclusiva?: string; hint?: string }) {
+/**
+ * Special conditions as a list of checkboxes that is seen whole, with «Ninguna» first. Choosing «Ninguna» locks the rest
+ * (uncheck it to choose others); choosing «Otro» asks which one, in `nombreOtra`. Every box is a large touch target.
+ */
+export function CampoCondiciones({ name, nombreOtra, label, options, hint }: { name: string; nombreOtra: string; label: string; options: Option[]; hint?: string }) {
   const { control } = useFormContext<FieldValues>();
   const error = useError()(name);
+  const ayuda = useAyuda(label);
+  const ninguna = options.find((o) => o.value === "ninguna");
+  const demas = options.filter((o) => o.value !== "ninguna");
   return (
     <Controller
       control={control}
       name={name}
-      render={({ field }) => (
-        <MultiSelect label={label} hint={hint} error={error} options={options} value={(field.value as string[]) ?? []} onChange={field.onChange} onBlur={field.onBlur} exclusiva={exclusiva} />
-      )}
+      render={({ field }) => {
+        const valor = (field.value as string[]) ?? [];
+        const sinCondicion = valor.includes("ninguna");
+        const caja = (o: Option, bloqueada: boolean) => (
+          <label
+            key={o.value}
+            className={`flex min-h-12 items-center gap-3 rounded-lg border border-border px-3 py-2 has-checked:border-2 has-checked:border-primary has-checked:bg-surface ${bloqueada ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-surface"}`}
+          >
+            <input type="checkbox" className="check" disabled={bloqueada} checked={valor.includes(o.value)} onChange={(e) => field.onChange(alternarSeleccion(valor, o.value, e.target.checked, "ninguna"))} onBlur={field.onBlur} />
+            <span className="font-medium leading-snug">{o.label}</span>
+          </label>
+        );
+        return (
+          <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={hint ? `${name}-hint` : undefined}>
+            <legend className="flex items-center gap-1 text-sm font-semibold">
+              {label}
+              {ayuda.boton}
+            </legend>
+            {ayuda.panel}
+            {hint && <p id={`${name}-hint`} className="text-sm text-muted">{hint}</p>}
+            {ninguna && caja(ninguna, false)}
+            <div className="grid gap-2 sm:grid-cols-2">{demas.map((o) => caja(o, sinCondicion))}</div>
+            {valor.includes("otro") && <CampoTexto name={nombreOtra} label="¿Cuál otra condición especial?" />}
+            {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+          </fieldset>
+        );
+      }}
     />
   );
 }

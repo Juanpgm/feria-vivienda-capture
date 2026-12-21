@@ -76,7 +76,7 @@ export const moneda = z
 const entero = (min: number, max: number, msg: string) =>
   z.union([z.number(), z.string()]).transform((v) => Number(v)).pipe(z.number({ error: msg }).int(msg).min(min, msg).max(max, msg));
 
-/** Multi-select of special conditions (titular and members): "ninguna" cannot be combined. */
+/** Multi-select of special conditions (titular and members): "ninguna" cannot be combined; "otro" needs its `condicion_otra`. */
 const condiciones = z
   .array(enumDe(CONDICIONES_ESPECIALES))
   .default([])
@@ -122,6 +122,7 @@ export const solicitanteSchema = z
     sisben_grupo: opcional(enumDe(GRUPOS_SISBEN)),
     sisben_subgrupo: opcional(entero(1, SUBGRUPO_MAX, `El subgrupo va de 1 a ${SUBGRUPO_MAX}`)),
     condiciones_especiales: condiciones,
+    condicion_otra: opcional(texto(100)),
   })
   .superRefine((v, ctx) => {
     const err = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
@@ -134,6 +135,7 @@ export const solicitanteSchema = z
     if (v.lugar_nacimiento === EXTERIOR && !v.lugar_nacimiento_otro) err("lugar_nacimiento_otro", "Escriba el país y la ciudad de nacimiento");
     if (v.ocupacion === "empleado" && !v.empresa) err("empresa", "Escriba la empresa donde labora");
     if (v.caja_compensacion === true && !v.caja_cual) err("caja_cual", "Escriba cuál caja de compensación");
+    if (v.condiciones_especiales.includes("otro") && !v.condicion_otra) err("condicion_otra", "Escriba cuál es la otra condición especial");
     if (v.sisben === true && !v.sisben_grupo) err("sisben_grupo", "Seleccione el grupo");
     if (v.sisben === true && !v.sisben_subgrupo) err("sisben_subgrupo", "Seleccione el subgrupo");
     if (v.codigo_division && !DIVISION.has(v.codigo_division)) err("codigo_division", "Seleccione comuna o corregimiento de la lista");
@@ -151,6 +153,7 @@ export const solicitanteSchema = z
     return {
       ...v,
       genero_otro: v.genero === "otro" ? v.genero_otro : null,
+      condicion_otra: v.condiciones_especiales.includes("otro") ? v.condicion_otra : null,
       lugar_expedicion_nombre: v.lugar_expedicion ? MUNICIPIO.get(v.lugar_expedicion)! : null,
       lugar_nacimiento_nombre: v.lugar_nacimiento === EXTERIOR ? (v.lugar_nacimiento_otro ? `${v.lugar_nacimiento_otro} (fuera de Colombia)` : "Fuera de Colombia") : v.lugar_nacimiento ? MUNICIPIO.get(v.lugar_nacimiento)! : null,
       lugar_nacimiento_otro: v.lugar_nacimiento === EXTERIOR ? v.lugar_nacimiento_otro : null,
@@ -184,6 +187,7 @@ export const integranteSchema = z
     tipo_documento: obligatorio(enumDe(TIPOS_DOCUMENTO_INTEGRANTE), "Seleccione el tipo de documento"),
     numero_documento: obligatorio(documento, "Ingrese el número de documento"),
     condiciones_especiales: condiciones,
+    condicion_otra: opcional(texto(100)),
     parentesco: obligatorio(enumDe(PARENTESCOS), "Seleccione el parentesco"),
     estado_civil: obligatorio(enumDe(ESTADOS_CIVILES), "Seleccione el estado civil"),
     ocupacion: obligatorio(enumDe(OCUPACIONES_INTEGRANTE), "Seleccione la ocupación"),
@@ -193,6 +197,7 @@ export const integranteSchema = z
   .superRefine((v, ctx) => {
     const err = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
     const hoy = fechaBogota();
+    if (v.condiciones_especiales.includes("otro") && !v.condicion_otra) err("condicion_otra", "Escriba cuál es la otra condición especial");
     if (v.fecha_nacimiento && v.fecha_nacimiento > hoy) return err("fecha_nacimiento", "La fecha de nacimiento no puede ser futura");
     if (v.fecha_nacimiento && v.tipo_documento) {
       const adulto = calcularEdad(v.fecha_nacimiento, hoy) >= EDAD_MINIMA;
@@ -202,7 +207,10 @@ export const integranteSchema = z
     }
   })
   // A spouse or partner is married or in a marital union, whatever was chosen.
-  .transform((v) => (v.parentesco === "conyuge" ? { ...v, estado_civil: ESTADO_CIVIL_CONYUGE } : v));
+  .transform((v) => {
+    const sinOtra = { ...v, condicion_otra: v.condiciones_especiales.includes("otro") ? v.condicion_otra : null };
+    return v.parentesco === "conyuge" ? { ...sinOtra, estado_civil: ESTADO_CIVIL_CONYUGE } : sinOtra;
+  });
 export type Integrante = z.output<typeof integranteSchema>;
 
 export const hogarSchema = z.object({

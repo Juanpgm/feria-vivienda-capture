@@ -17,6 +17,8 @@ export const TIPOS_DOCUMENTO_INTEGRANTE = {
 } as const;
 /** Document types that only an adult (18+) can hold; the rest only a minor. */
 export const DOCUMENTOS_ADULTO = ["cc", "ce"] as const;
+/** The document a person of this age normally holds: registro civil under 7, tarjeta de identidad under 18, cédula from 18. A suggestion, never forced. */
+export const tipoDocumentoPorEdad = (edad: number): "rc" | "ti" | "cc" => (edad < 7 ? "rc" : edad < 18 ? "ti" : "cc");
 
 export const GENEROS_SOLICITANTE = {
   cis_masculino: "Cisgénero masculino",
@@ -61,6 +63,8 @@ export const CONDICIONES_ESPECIALES = {
   madre_padre_comunitario: "Madre o padre comunitario, o cuidador de persona con discapacidad",
   campesino: "Campesino",
   ninguna: "Ninguna",
+  // Not on the paper format (no cell, no number): the person says which one, and it is shown and asked a support for, nothing more.
+  otro: "Otro",
 } as const;
 
 export const PARENTESCOS = {
