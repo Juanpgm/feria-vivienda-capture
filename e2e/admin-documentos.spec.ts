@@ -129,6 +129,33 @@ test("a file goes to S3 from the browser and the requirement becomes attached; s
   expect((await archivo.body()).subarray(0, 5).toString()).toBe("%PDF-");
 });
 
+test("an admin opens the document in a modal (no new tab), validates it, and rejects it only with a justification of 100 characters", async ({ page }) => {
+  await page.goto(detalle);
+  await abrirDocumentos(page);
+  const cedula = fila(page, "Cédula de ciudadanía del titular");
+  await cedula.getByRole("button", { name: "Ver", ...ex }).click();
+  const visor = page.getByRole("dialog", { name: "Cédula de ciudadanía del titular" });
+  await expect(visor.locator("iframe")).toBeVisible();
+  expect(page.context().pages()).toHaveLength(1);
+
+  await visor.getByRole("button", { name: "Rechazar", ...ex }).click();
+  const caja = page.getByRole("dialog", { name: "Rechazar el documento" });
+  const enviar = caja.getByRole("button", { name: "Rechazar documento", ...ex });
+  const motivo = caja.getByLabel("Justificación del rechazo");
+  await motivo.fill("Demasiado corta");
+  await expect(enviar).toBeDisabled();
+  await motivo.fill("PRUEBA E2E: ".concat("el documento no se alcanza a leer. ".repeat(3)));
+  await expect(caja.getByText(/\d+ \/ 100 caracteres/)).toBeVisible();
+  await enviar.click();
+  await expect(visor.getByText("Documento rechazado", ex)).toBeVisible();
+
+  await visor.getByRole("button", { name: "Validar", ...ex }).click();
+  await page.getByRole("dialog", { name: "Validar el documento" }).getByRole("button", { name: "Validar documento", ...ex }).click();
+  await expect(visor.getByText("Documento validado", ex)).toBeVisible();
+  await visor.getByRole("button", { name: "Cerrar", ...ex }).last().click();
+  await expect(cedula.getByText("Validado", ex)).toBeVisible();
+});
+
 test("a file whose content is not what it says is refused and does not count", async ({ page }) => {
   await page.goto(detalle);
   await abrirDocumentos(page);

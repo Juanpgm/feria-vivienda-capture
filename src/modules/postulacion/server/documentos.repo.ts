@@ -12,7 +12,7 @@ import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { adminDb } from "@/shared/firebase/admin";
 import { borrarObjeto, firmarLectura, firmarSubida, leerObjeto, SUBIDA_SEGUNDOS } from "@/shared/s3";
 import { isoBogota } from "@/shared/tiempo";
-import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento } from "../domain/documento";
+import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX_DOCUMENTOS, type MetaDocumento, type MimeDocumento, type RevisionPedida } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
 import { CONVOCATORIA_POR_DEFECTO, faltantesDocumentos, fueraDeTermino, listaDeChequeo, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
 import { leerConfig, refConfig } from "./config";
@@ -39,9 +39,11 @@ export async function fijarConvocatoria(c: Convocatoria | null, actor: Actor) {
 }
 
 // ---- documents ----
-export type DocumentoVista = DocumentoVigente & { id_documento: string; nombre: string; mime: string; bytes: number; sha256: string; actor: string; origen: string; fuera_de_termino: boolean };
+/** Decision of an admin on a document: who took it, when, and (for a rejection) why. */
+export type Revision = { estado: "validado" | "rechazado"; motivo: string | null; por: string; en: string };
+export type DocumentoVista = DocumentoVigente & { id_documento: string; revision: Revision | null; nombre: string; mime: string; bytes: number; sha256: string; actor: string; origen: string; fuera_de_termino: boolean };
 
-type Guardado = { tipo: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null; creado_ms?: number; rechazado?: boolean };
+type Guardado = { tipo: string; nombre: string; mime: MimeDocumento; bytes: number; sha256?: string; key: string; expedido_en: string | null; recibido_en?: string; actor: string; origen: string; confirmado: boolean; retirado_en?: string | null; creado_ms?: number; rechazado?: boolean; revision?: Revision };
 
 async function guardados(ref: DocumentReference) {
   return (await ref.collection("documentos").get()).docs.map((s) => ({ id: s.id, ...(s.data() as Guardado) }));
@@ -65,7 +67,7 @@ export async function chequeo(id: string) {
   if (!d) throw new PostulacionError(404, "Postulación no encontrada");
   const docs = vigentes(todos);
   const documentos: DocumentoVista[] = docs.map((x) => ({
-    id_documento: x.id, tipo: x.tipo, nombre: x.nombre, mime: x.mime, bytes: x.bytes, sha256: String(x.sha256), expedido_en: x.expedido_en,
+    id_documento: x.id, revision: x.revision ?? null, tipo: x.tipo, nombre: x.nombre, mime: x.mime, bytes: x.bytes, sha256: String(x.sha256), expedido_en: x.expedido_en,
     recibido_en: String(x.recibido_en), actor: x.actor, origen: x.origen, fuera_de_termino: !c.sin_fechas && fueraDeTermino(String(x.recibido_en), c.cierre),
   }));
   return {
@@ -155,6 +157,18 @@ export async function retirarDocumento(id: string, idDocumento: string, actor: A
     await ref.collection("historial").add({ tipo: "documento", accion: "retirar", documento_tipo: g.tipo, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
   }
   return { id_documento: idDocumento, faltantes: await recalcularFaltantes(id) };
+}
+
+/** Admin only (the route checks the role). Validates or rejects one live document; the last decision stands and every one is in the historial. */
+export async function revisarDocumento(id: string, idDocumento: string, pedida: RevisionPedida, actor: Actor) {
+  const { ref } = await abierta(id);
+  const refDoc = ref.collection("documentos").doc(idDocumento);
+  const g = (await refDoc.get()).data() as Guardado | undefined;
+  if (!g || !g.confirmado || g.retirado_en) throw new PostulacionError(404, "Documento no encontrado");
+  const revision: Revision = { estado: pedida.decision, motivo: pedida.decision === "rechazado" ? pedida.motivo : null, por: actor.correo, en: isoBogota() };
+  await refDoc.update({ revision });
+  await ref.collection("historial").add({ tipo: "documento", accion: pedida.decision === "validado" ? "validar" : "rechazar", documento_tipo: g.tipo, motivo: revision.motivo, por_uid: actor.uid, por_nombre: actor.correo, en: FieldValue.serverTimestamp() });
+  return { id_documento: idDocumento, revision };
 }
 
 /** Staff only. Short-lived link to see a document. The access is logged BEFORE the link exists. */

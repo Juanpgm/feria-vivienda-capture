@@ -47,7 +47,7 @@ vi.mock("./postulaciones.repo", () => ({
 
 import { leerMeta } from "../domain/documento";
 import { calcularFaltantes } from "../domain/faltantes";
-import { chequeo, confirmarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, retirarDocumento } from "./documentos.repo";
+import { chequeo, confirmarDocumento, llavesDe, prepararDocumento, recalcularFaltantes, retirarDocumento, revisarDocumento } from "./documentos.repo";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -202,5 +202,48 @@ describe("with the 386 profile", () => {
     s3.firmarFalla = true;
     await expect(prepararDocumento(A, meta(), null)).rejects.toThrow();
     expect(await llavesDe(A)).toEqual([]);
+  });
+});
+
+describe("review of a document by an admin", () => {
+  const admin = { uid: "a1", correo: "admin@cali.gov.co" };
+  const motivo = "El documento está cortado y no se alcanza a leer el número de la cédula; debe adjuntarlo de nuevo completo y legible.";
+  async function subido(id = A) {
+    const { id_documento } = await prepararDocumento(id, meta(), staff);
+    s3.objetos.set(llave(id, id_documento), PDF);
+    await confirmarDocumento(id, id_documento, staff);
+    return id_documento;
+  }
+  it("records who validated it and when, and the checklist shows it", async () => {
+    const d = await subido();
+    expect((await chequeo(A)).documentos[0].revision).toBeNull();
+    const r = await revisarDocumento(A, d, { decision: "validado" }, admin);
+    expect(r.revision).toMatchObject({ estado: "validado", motivo: null, por: "admin@cali.gov.co" });
+    expect((await chequeo(A)).documentos[0].revision).toMatchObject({ estado: "validado", por: "admin@cali.gov.co" });
+  });
+  it("a rejection keeps its justification and the user who made it; the last decision stands, and each one is in the historial", async () => {
+    const d = await subido();
+    await revisarDocumento(A, d, { decision: "rechazado", motivo }, admin);
+    expect((await chequeo(A)).documentos[0].revision).toMatchObject({ estado: "rechazado", motivo, por: "admin@cali.gov.co" });
+    await revisarDocumento(A, d, { decision: "validado" }, admin);
+    expect((await chequeo(A)).documentos[0].revision).toMatchObject({ estado: "validado", motivo: null });
+    const acciones = [...store].filter(([k]) => k.startsWith(`${COL}/${A}/historial/`)).map(([, v]) => v.accion);
+    expect(acciones).toEqual(expect.arrayContaining(["rechazar", "validar"]));
+  });
+  it("the review never changes what counts as attached", async () => {
+    const d = await subido();
+    const antes = (await chequeo(A)).requisitos;
+    await revisarDocumento(A, d, { decision: "rechazado", motivo }, admin);
+    expect((await chequeo(A)).requisitos).toEqual(antes);
+  });
+  it("refuses a withdrawn or unknown document, one of another postulación, and a validated postulación", async () => {
+    const d = await subido();
+    await expect(revisarDocumento(B, d, { decision: "validado" }, admin)).rejects.toMatchObject({ status: 404 });
+    await expect(revisarDocumento(A, "no-existe", { decision: "validado" }, admin)).rejects.toMatchObject({ status: 404 });
+    await retirarDocumento(A, d, staff);
+    await expect(revisarDocumento(A, d, { decision: "validado" }, admin)).rejects.toMatchObject({ status: 404 });
+    const d2 = await subido();
+    store.set(`${COL}/${A}`, { ...store.get(`${COL}/${A}`), estado: "valido" });
+    await expect(revisarDocumento(A, d2, { decision: "validado" }, admin)).rejects.toMatchObject({ status: 409 });
   });
 });

@@ -49,6 +49,23 @@ export function leerMeta(cuerpo: unknown, hoy: string = fechaBogota()): MetaDocu
   return r.data;
 }
 
+export const MOTIVO_RECHAZO_MIN = 100;
+export const MOTIVO_RECHAZO_MAX = 1000;
+const revisionSchema = z.discriminatedUnion("decision", [
+  z.object({ decision: z.literal("validado") }),
+  z.object({
+    decision: z.literal("rechazado"),
+    motivo: z.string({ error: "Escriba la justificación del rechazo" }).trim().min(MOTIVO_RECHAZO_MIN, `La justificación debe tener al menos ${MOTIVO_RECHAZO_MIN} caracteres`).max(MOTIVO_RECHAZO_MAX, `La justificación no puede pasar de ${MOTIVO_RECHAZO_MAX} caracteres`),
+  }),
+]);
+export type RevisionPedida = z.output<typeof revisionSchema>;
+/** What an admin sends when they review a document: validate it, or reject it with a justification of at least 100 characters. */
+export function leerRevision(cuerpo: unknown): RevisionPedida {
+  const r = revisionSchema.safeParse(cuerpo);
+  if (!r.success) throw new DocumentoError(422, r.error.issues[0].message);
+  return r.data;
+}
+
 const FIRMAS: Record<MimeDocumento, readonly number[]> = {
   "application/pdf": [0x25, 0x50, 0x44, 0x46, 0x2d], // %PDF-
   "image/jpeg": [0xff, 0xd8, 0xff],

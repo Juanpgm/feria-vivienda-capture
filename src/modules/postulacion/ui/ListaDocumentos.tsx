@@ -11,9 +11,11 @@ import { IconoCerrar, IconoCheck } from "@/shared/ui/Iconos";
 import { controlClass } from "@/shared/ui/Field";
 import { EXTENSIONES, MAX_BYTES } from "../domain/documento";
 import type { EstadoRequisito, ItemChequeo } from "../domain/requisitos";
+import { VisorDocumento, type RevisionVista } from "./VisorDocumento";
 
-type Documento = { id_documento: string; tipo: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean };
-type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string; exigir_documentos?: boolean } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean };
+type Documento = { id_documento: string; tipo: string; nombre: string; expedido_en: string | null; recibido_en: string; fuera_de_termino: boolean; revision?: RevisionVista | null };
+type Chequeo = { convocatoria: { nombre: string; apertura: string; cierre: string; exigir_documentos?: boolean } | null; requisitos: ItemChequeo[]; documentos?: Documento[]; editable: boolean; puede_revisar?: boolean };
+type Abierto = { id_documento: string; titulo: string; url: string; mime: string };
 
 const ESTADOS: Record<EstadoRequisito, { texto: string }> = {
   adjunto: { texto: "Adjunto" },
@@ -32,6 +34,7 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
   const [fechas, setFechas] = useState<Record<string, string>>({});
   const [elegidas, setElegidas] = useState<Record<string, string>>({});
   const [avisos, setAvisos] = useState<Record<string, string>>({});
+  const [abierto, setAbierto] = useState<Abierto | null>(null);
 
   const pedir = useCallback(
     async (ruta: string, init: RequestInit = {}) => {
@@ -72,15 +75,22 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
     }
   }
 
-  async function ver(d: Documento) {
-    const ventana = window.open("", "_blank"); // opened before the await, or the browser blocks it as a pop-up
+  async function ver(d: Documento, titulo: string) {
+    setError("");
+    setOcupado(d.id_documento);
     try {
-      const { url } = await pedir(`documentos/${d.id_documento}`);
-      if (ventana) ventana.location.href = url;
+      const { url, mime } = await pedir(`documentos/${d.id_documento}`);
+      setAbierto({ id_documento: d.id_documento, titulo, url, mime });
     } catch (e) {
-      ventana?.close();
       setError((e as Error).message);
+    } finally {
+      setOcupado("");
     }
+  }
+
+  async function revisar(d: Documento, decision: "validado" | "rechazado", motivo: string) {
+    await pedir(`documentos/${d.id_documento}/revision`, { method: "POST", body: JSON.stringify({ decision, motivo }) });
+    await cargar();
   }
 
   async function retirar(d: Documento) {
@@ -139,8 +149,9 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
                             <span className="break-all">{d.nombre}</span>
                             {q.opciones.length > 1 && <span>{q.opciones.find((o) => o.tipo === d.tipo)?.etiqueta}</span>}
                             {d.expedido_en && <span>Expedido {d.expedido_en}</span>}
+                            {d.revision && <span className={`font-semibold ${d.revision.estado === "validado" ? "text-success" : "text-danger"}`}>{d.revision.estado === "validado" ? "Validado" : "Rechazado"}</span>}
                             {d.fuera_de_termino && <span className="font-semibold text-warning-text">Fuera de término</span>}
-                            <button type="button" onClick={() => void ver(d)} className="min-h-9 font-semibold text-primary underline underline-offset-2">Ver</button>
+                            <button type="button" onClick={() => void ver(d, q.etiqueta)} className="min-h-9 font-semibold text-primary underline underline-offset-2">Ver</button>
                             {datos.editable && (
                               <button type="button" disabled={ocupado === d.id_documento} onClick={() => void retirar(d)} className="min-h-9 font-semibold text-danger underline underline-offset-2 disabled:opacity-50">Retirar</button>
                             )}
@@ -193,6 +204,18 @@ export function ListaDocumentos({ id, carga }: { id: string; carga?: string }) {
           </section>
         );
       })}
+      {abierto && (
+        <VisorDocumento
+          nombre={datos.documentos?.find((d) => d.id_documento === abierto.id_documento)?.nombre ?? ""}
+          titulo={abierto.titulo}
+          url={abierto.url}
+          mime={abierto.mime}
+          revision={datos.documentos?.find((d) => d.id_documento === abierto.id_documento)?.revision ?? null}
+          puedeRevisar={datos.puede_revisar === true && datos.editable}
+          onRevisar={(decision, motivo) => revisar(datos.documentos!.find((d) => d.id_documento === abierto.id_documento)!, decision, motivo)}
+          onCerrar={() => setAbierto(null)}
+        />
+      )}
       {carga && <Button variant="secondary" onClick={() => void cargar()} className="self-start">Actualizar lista</Button>}
     </div>
   );

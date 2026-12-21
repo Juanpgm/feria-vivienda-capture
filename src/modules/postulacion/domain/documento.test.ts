@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coincideContenido, convocatoriaSchema, DocumentoError, leerMeta, MAX_BYTES } from "./documento";
+import { coincideContenido, convocatoriaSchema, DocumentoError, leerMeta, leerRevision, MAX_BYTES } from "./documento";
 
 const HOY = "2026-11-20";
 const meta = (extra: Record<string, unknown> = {}) => ({ tipo: "cedula_titular", nombre: "cedula.pdf", mime: "application/pdf", bytes: 1200, expedido_en: "2026-11-01", ...extra });
@@ -61,5 +61,27 @@ describe("convocatoriaSchema", () => {
   it("rejects an unknown profile and a closing before the opening", () => {
     expect(convocatoriaSchema.safeParse({ ...c, perfil_documentos: "otro" }).success).toBe(false);
     expect(convocatoriaSchema.safeParse({ ...c, cierre: "2026-11-09" }).success).toBe(false);
+  });
+});
+
+describe("review of a document (validate or reject)", () => {
+  const cod = (cuerpo: unknown) => {
+    try {
+      leerRevision(cuerpo);
+      return 200;
+    } catch (e) {
+      return (e as DocumentoError).status;
+    }
+  };
+  it("validating needs nothing else", () => expect(leerRevision({ decision: "validado" })).toEqual({ decision: "validado" }));
+  it("a rejection needs a justification of at least 100 characters, measured without the surrounding spaces", () => {
+    expect(cod({ decision: "rechazado", motivo: "a".repeat(99) })).toBe(422);
+    expect(cod({ decision: "rechazado", motivo: `  ${"a".repeat(99)}  ` })).toBe(422);
+    expect(cod({ decision: "rechazado" })).toBe(422);
+    expect(leerRevision({ decision: "rechazado", motivo: ` ${"a".repeat(100)} ` })).toEqual({ decision: "rechazado", motivo: "a".repeat(100) });
+    expect(cod({ decision: "rechazado", motivo: "a".repeat(1001) })).toBe(422);
+  });
+  it("anything else is refused", () => {
+    for (const malo of [null, {}, { decision: "aprobado" }, "validado"]) expect(cod(malo)).toBe(422);
   });
 });

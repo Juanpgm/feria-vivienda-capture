@@ -14,7 +14,7 @@ const { SesionError, requireSesion, frenoConsulta, repo } = vi.hoisted(() => ({
   },
   requireSesion: vi.fn(),
   frenoConsulta: vi.fn(async () => false),
-  repo: { chequeo: vi.fn(), prepararDocumento: vi.fn(), confirmarDocumento: vi.fn(), enlaceDocumento: vi.fn(), retirarDocumento: vi.fn() },
+  repo: { chequeo: vi.fn(), prepararDocumento: vi.fn(), confirmarDocumento: vi.fn(), enlaceDocumento: vi.fn(), retirarDocumento: vi.fn(), revisarDocumento: vi.fn() },
 }));
 vi.mock("@/modules/auth/server/sesion", () => ({ requireSesion: (...a: unknown[]) => requireSesion(...a), SesionError }));
 vi.mock("@/modules/ciudadano/server/sesion", () => ({ CiudadanoError: class extends Error {} }));
@@ -45,6 +45,7 @@ import { GET as requisitos } from "./[id]/requisitos/route";
 import { POST as preparar } from "./[id]/documentos/route";
 import { POST as confirmar } from "./[id]/documentos/[doc]/confirmar/route";
 import { DELETE as retirar, GET as enlace } from "./[id]/documentos/[doc]/route";
+import { POST as revisar } from "./[id]/documentos/[doc]/revision/route";
 
 const emitir = emitirCarga as unknown as (id: string, ahora?: number) => { token: string };
 const pedir = (token?: string, cuerpo?: unknown) =>
@@ -97,6 +98,11 @@ describe("citizen with the upload permission of postulación A", () => {
     expect(repo.enlaceDocumento).not.toHaveBeenCalled();
     expect(repo.retirarDocumento).not.toHaveBeenCalled();
   });
+  it("can never review a document: the route asks for an admin session, and the checklist offers nothing to review", async () => {
+    expect((await revisar(pedir(emitir(A).token, { decision: "validado" }), de(A))).status).toBe(401);
+    expect(requireSesion).toHaveBeenCalledWith("admin");
+    expect(repo.revisarDocumento).not.toHaveBeenCalled();
+  });
   it("is refused before the upload for a wrong type (415) or an oversized file (413)", async () => {
     const t = emitir(A).token;
     expect((await preparar(pedir(t, { ...meta, mime: "text/html" }), de(A))).status).toBe(415);
@@ -117,5 +123,36 @@ describe("staff", () => {
   it("answers 404 for ids that are not ids", async () => {
     expect((await preparar(pedir(undefined, meta), de("../x"))).status).toBe(404);
     expect((await enlace(pedir(), de(A, "nope"))).status).toBe(404);
+  });
+});
+
+describe("review of a document", () => {
+  const motivo = "a".repeat(100);
+  it("an admin or superadmin validates or rejects, and the repo gets the session as the author", async () => {
+    const admin = { uid: "a1", correo: "a@cali.gov.co", rol: "admin" };
+    requireSesion.mockResolvedValue(admin);
+    repo.revisarDocumento.mockResolvedValue({ id_documento: DOC, revision: { estado: "validado" } });
+    expect((await revisar(pedir(undefined, { decision: "validado" }), de(A))).status).toBe(200);
+    expect(repo.revisarDocumento).toHaveBeenCalledWith(A, DOC, { decision: "validado" }, admin);
+    expect((await revisar(pedir(undefined, { decision: "rechazado", motivo }), de(A))).status).toBe(200);
+    expect(repo.revisarDocumento).toHaveBeenLastCalledWith(A, DOC, { decision: "rechazado", motivo }, admin);
+  });
+  it("a rejection under 100 characters is a 422 and nothing is stored", async () => {
+    requireSesion.mockResolvedValue({ uid: "a1", correo: "a@cali.gov.co", rol: "admin" });
+    expect((await revisar(pedir(undefined, { decision: "rechazado", motivo: "corto" }), de(A))).status).toBe(422);
+    expect(repo.revisarDocumento).not.toHaveBeenCalled();
+  });
+  it("a role below admin is refused by the session guard (403), and ids that are not ids are 404", async () => {
+    requireSesion.mockRejectedValue(new SesionError(403));
+    expect((await revisar(pedir(undefined, { decision: "validado" }), de(A))).status).toBe(403);
+    requireSesion.mockResolvedValue({ uid: "a1", correo: "a@cali.gov.co", rol: "admin" });
+    expect((await revisar(pedir(undefined, { decision: "validado" }), de("../x"))).status).toBe(404);
+    expect(repo.revisarDocumento).not.toHaveBeenCalled();
+  });
+  it("the checklist tells the session whether it may review: admin yes, usuario no", async () => {
+    requireSesion.mockResolvedValue({ uid: "a1", correo: "a@cali.gov.co", rol: "admin" });
+    expect((await (await requisitos(pedir(), de(A))).json()).puede_revisar).toBe(true);
+    requireSesion.mockResolvedValue(funcionario);
+    expect((await (await requisitos(pedir(), de(A))).json()).puede_revisar).toBe(false);
   });
 });
