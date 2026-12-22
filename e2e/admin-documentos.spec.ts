@@ -111,6 +111,7 @@ test("the checklist adapts to the household: minimum documents plus the supports
   await expect(page.getByRole("button", { name: "Validar registro" })).toBeDisabled();
   // That link opens the documents tab; the arrow keys move between the two tabs.
   await page.getByRole("link", { name: "Verlos en Documentos aportados" }).click();
+  await page.waitForURL(/#documentos$/); // the jump of the link is over: it also opens the tab
   await expect(pestana(page, "Documentos aportados")).toHaveAttribute("aria-selected", "true");
   await pestana(page, "Documentos aportados").press("ArrowLeft");
   await expect(pestana(page, "Datos del postulante")).toHaveAttribute("aria-selected", "true");
@@ -297,7 +298,10 @@ test("with no convocatoria at all the documents are still asked, demanded and wi
   // No opening or closing to measure against: no issue date asked, even for a document with a deadline.
   await expect(propiedad.getByLabel("Fecha de expedición")).toHaveCount(0);
   await expect(page.getByText("Adjuntarlos es opcional", { exact: false })).toHaveCount(0);
+  // It already reads "Adjunto" from an earlier test: wait for the new upload itself, or the reload cuts it short.
+  const confirmado = page.waitForResponse((r) => r.url().endsWith("/confirmar"), { timeout: 40_000 });
   await adjuntar(propiedad, "folio-sin-convocatoria");
+  expect((await confirmado).ok()).toBe(true);
   await estado(propiedad, "Adjunto");
   await page.reload();
   await expect(page.getByRole("link", { name: "Verlos en Documentos aportados" })).toHaveCount(1); // the rest stay missing

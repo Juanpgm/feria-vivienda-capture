@@ -106,7 +106,7 @@ test("Aprobar sigue funcionando desde pendientes", async ({ page }) => {
   await pendientes(page).getByRole("button", { name: "Aprobar a Ana María Pérez Gómez", exact: true }).click();
   await expect(page.getByText("Cuenta de Ana María Pérez Gómez aprobada.")).toBeVisible();
   expect(sim.llamadas).toEqual([{ uid: "uid-1", accion: "aprobar", body: {} }]);
-  await expect(seccion(page, "Aprobados").getByText("Ana María Pérez Gómez")).toBeVisible();
+  await expect(seccion(page, "Aprobados").getByText("Ana María Pérez Gómez", { exact: true })).toBeVisible();
 });
 
 test("reconsiderar: Aprobar desde No aprobados devuelve la cuenta a Aprobados", async ({ page }) => {
@@ -126,7 +126,7 @@ test("reconsiderar: Aprobar desde No aprobados devuelve la cuenta a Aprobados", 
   await expect(page.getByText("Cuenta de Ana María Pérez Gómez aprobada.")).toBeVisible();
   expect(sim.llamadas).toEqual([{ uid: "uid-1", accion: "aprobar", body: {} }]);
   await expect(noAprobados(page).locator("summary")).toHaveText("No aprobados (0)");
-  await expect(seccion(page, "Aprobados").getByText("Ana María Pérez Gómez")).toBeVisible();
+  await expect(seccion(page, "Aprobados").getByText("Ana María Pérez Gómez", { exact: true })).toBeVisible();
 });
 
 test("estados vacíos con indicación", async ({ page }) => {

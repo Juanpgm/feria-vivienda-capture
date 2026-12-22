@@ -83,15 +83,15 @@ test("2. nueva visita: 4 pasos (Anfitrión), 7 fotos opcionales, envío", async 
 
   // 1 Anfitrión: who attends + owner in one step; the owner attends, so name/document are typed once
   await page.getByRole("radio", { name: "Propietario" }).check({ force: true });
-  await page.getByLabel("Nombre completo").fill("PRUEBA E2E Propietario");
+  await page.getByLabel("Nombre completo", { exact: true }).fill("PRUEBA E2E Propietario");
   await page.getByLabel("Número de documento", { exact: true }).fill("1234567890");
   await expect(page.getByText("Quien atiende es el propietario: se usan su nombre y su documento.")).toBeVisible();
-  await expect(page.getByLabel("Nombre del propietario")).toHaveCount(0);
-  await expect(page.getByLabel("Tipo de documento del propietario")).toHaveCount(0); // read-only: taken from who attends
-  await page.getByLabel("Teléfono de contacto").fill("3001234567");
-  await page.getByLabel("Dirección del predio").fill("Plaza de Caicedo, prueba e2e");
-  await page.getByLabel("Número de años habitando el predio").fill("10");
-  await page.getByLabel("Personas que habitan el predio").fill("4");
+  await expect(page.getByLabel("Nombre del propietario", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Tipo de documento del propietario", { exact: true })).toHaveCount(0); // read-only: taken from who attends
+  await page.getByLabel("Teléfono de contacto", { exact: true }).fill("3001234567");
+  await page.getByLabel("Dirección del predio", { exact: true }).fill("Plaza de Caicedo, prueba e2e");
+  await page.getByLabel("Número de años habitando el predio", { exact: true }).fill("10");
+  await page.getByLabel("Personas que habitan el predio", { exact: true }).fill("4");
   await sig();
   // 2 Diagnóstico
   await page.getByRole("radio", { name: "Sí" }).first().check({ force: true });
@@ -113,8 +113,8 @@ test("2. nueva visita: 4 pasos (Anfitrión), 7 fotos opcionales, envío", async 
   await agregar.getByRole("searchbox").fill(ITEM);
   await agregar.getByRole("button", { name: new RegExp(`^${ITEM}`) }).click();
   await agregar.getByText("Calcular con medidas").click();
-  await agregar.getByLabel("Largo, medida 1").fill("3,5");
-  await agregar.getByLabel("Ancho, medida 1").fill("4");
+  await agregar.getByLabel("Largo, medida 1", { exact: true }).fill("3,5");
+  await agregar.getByLabel("Ancho, medida 1", { exact: true }).fill("4");
   await expect(agregar.getByLabel(`Cantidad de ${ITEM}`)).toHaveValue("(3,5*4)");
   await expect(agregar.getByRole("radiogroup", { name: "Capítulo del presupuesto" }).getByRole("radio", { name: "PISO" })).toBeChecked();
   await agregar.getByRole("button", { name: "Agregar y seguir" }).click();
@@ -154,7 +154,7 @@ test("2. nueva visita: 4 pasos (Anfitrión), 7 fotos opcionales, envío", async 
   await expect(page.getByRole("table").getByText(/Costo directo del mejoramiento de vivienda/i).locator("..")).toContainText(/605\.712/);
   await sig();
   // 4 Cierre: review before signing
-  await page.getByLabel("Observaciones").fill("Visita de prueba automatizada e2e (se borra).");
+  await page.getByLabel("Observaciones", { exact: true }).fill("Visita de prueba automatizada e2e (se borra).");
   const revision = page.getByRole("region", { name: "Revise antes de firmar" });
   await expect(revision.getByText("PISO", { exact: true })).toBeVisible();
   await expect(revision.getByText(/^2 actividades · .*605\.712$/)).toBeVisible();
@@ -199,7 +199,7 @@ test("4. croquis: cargar, badge verde, S3", async ({ page }) => {
   const dlg = page.getByRole("dialog");
   const f1 = await imagenPequena(page, "croquis1.jpg", "#808080");
   const f2 = await imagenPequena(page, "croquis2.jpg", "#a0a060");
-  await dlg.getByLabel("Elegir archivos de croquis").setInputFiles([f1, f2].map((f) => ({ name: f.name, mimeType: f.mimeType, buffer: f.buffer })));
+  await dlg.getByLabel("Elegir archivos de croquis", { exact: true }).setInputFiles([f1, f2].map((f) => ({ name: f.name, mimeType: f.mimeType, buffer: f.buffer })));
   await dlg.getByRole("button", { name: "Guardar croquis" }).click();
   await expect(fila.getByText("Croquis cargado")).toBeVisible({ timeout: 60_000 });
   const v = script("inspect").visitas.find((x: { id: string }) => x.id === id);

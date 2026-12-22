@@ -31,9 +31,9 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - T3 (S3, S4) server: edit validated records, document number, signature and photos; faltantes. Inline. Done: e55475f.
 - T4 (S3, S4) edit form, detail page, documents anchors, Mi cuenta. Inline. Done: 47df84f (account), 0b9b725 (edit, detail, anchors).
 - T5 (S1-S4) independent verifier (stored data and auth), push, production check. Inline. Done: e0abd23, 3f498f9, 63bf223, f7be4f2; `main` = f7be4f2.
-- T6 (S4) registro suites brought up to date with the current screens, and the focus on a list of checkboxes left empty. Inline. In progress.
-- T8 (S5) `FiltroPostulaciones`: the filter submits itself after a pause. Inline. RED: 8 rows instead of 1 (`admin-lista.spec.ts`); GREEN 3/3.
-- T7 suites `admin-postulaciones`, `admin-documentos`, `admin-usuarios`, `mejoramiento-*`. Inline. Pending.
+- T6 (S4) registro suites brought up to date with the current screens, and the focus on a list of checkboxes left empty. Inline. Done: c3140fd.
+- T8 (S5) `FiltroPostulaciones`: the filter submits itself after a pause. Inline. RED: 8 rows instead of 1 (`admin-lista.spec.ts`); GREEN 3/3. Done: a953d1a.
+- T7 suites `admin-postulaciones`, `admin-documentos`, `admin-usuarios`, `mejoramiento-*`. Inline. Done.
 
 ## Log
 
@@ -48,3 +48,5 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - **L9** 2026-12-21, user, verbatim: "Entonces que falta por resolver?"; then "Si" to deleting the test record PSE-020036. Deleted in production through the app (audit entry kept); the 8 real records remain.
 - **L10** Evidence: most registro failures were stale specs (steps renamed, selects turned into radio cards, both consents mandatory). One was a defect: "Condiciones del solicitante" or "Fuentes de financiación" left empty showed the message but did not take the focus; fixed in `MultiSelect`.
 - **L11** 2026-12-21, user, verbatim: "Ya puedo probar en producción?"; then, with a screenshot of the list on a phone: "Cuando en esta pantalla busque un número haz que busque automáticamente en la tabla". `feria-vivienda.vercel.app` serves the same deployment as the other production address.
+- **L12** 2026-12-21, user, verbatim: "Si cuando todo esté probado avísame"; "Tienes permiso para todo" (answering that the mejoramiento suite uses the service key of `.env`).
+- **L13** Evidence: every registro suite passes; `admin-usuarios` 14/14, `admin-postulaciones` 13/13 and `admin-lista` 1/1 on localhost; `admin-documentos` 12/12 and `mejoramiento-inspector` 7/7 on production. The last two only pass there: the bucket refuses uploads from localhost (CORS 403). Every failure found was in the specs (ambiguous labels, a reload that cut an upload short). Production left as found: form open, no convocatoria, the 8 real records.
