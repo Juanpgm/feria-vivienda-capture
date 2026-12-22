@@ -61,6 +61,10 @@ export function firmaParaEnviar(f: Record<string, unknown>): Record<string, unkn
  */
 export function selloDeDatos(valores: Record<string, unknown>): string {
   const { firma: _firma, declaracion: _declaracion, ...resto } = valores; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return huella(resto);
+}
+
+function huella(resto: Record<string, unknown>): string {
   // Sorted keys: the same data must give the same seal whatever object it was read from.
   const texto = JSON.stringify(resto, (_k, v) =>
     v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
@@ -74,5 +78,10 @@ export function selloDeDatos(valores: Record<string, unknown>): string {
 }
 
 /** True when the stored signature still matches the current data. Manual verification has no image but is sealed too. */
-export const firmaVigente = (valores: Record<string, Record<string, unknown>>): boolean =>
-  !!valores.firma?.metodo_firma && valores.firma.sello === selloDeDatos(valores);
+export function firmaVigente(valores: Record<string, Record<string, unknown>>): boolean {
+  const { firma, declaracion, ...resto } = valores;
+  if (!firma?.metodo_firma) return false;
+  // Drafts on people's devices were sealed until 2026-12-21 with the declaration too, accepted or not yet: their signature
+  // still counts. ponytail: remove this second check once those drafts are gone.
+  return firma.sello === selloDeDatos(valores) || [declaracion, { acepta: false, version: "" }].some((d) => d && firma.sello === huella({ ...resto, declaracion: d }));
+}

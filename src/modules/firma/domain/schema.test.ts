@@ -55,6 +55,14 @@ describe("firmaParaEnviar", () => {
 });
 
 describe("sello y vigencia de la firma (editar datos después de firmar la invalida)", () => {
+  it("a signature kept in a draft from before the seal left the declaration out is still valid while nothing changed", () => {
+    // Sealed by the previous version over { solicitante, declaracion }.
+    const borrador = { solicitante: { nombre: "Ana" }, declaracion: { acepta: true, version: "1" }, firma: { metodo_firma: "dibujada", imagen: "x", sello: "a4acf65d" } };
+    expect(firmaVigente(borrador)).toBe(true);
+    expect(firmaVigente({ ...borrador, solicitante: { nombre: "Eva" } })).toBe(false);
+    // Signed before accepting the declaration, which is accepted now.
+    expect(firmaVigente({ ...borrador, firma: { ...borrador.firma, sello: "f8e8dd11" } })).toBe(true);
+  });
   const datos = { solicitante: { primer_nombre: "Ana", direccion: "Calle 1" }, inmueble: { direccion: "Calle 1" } };
 
   it("the seal ignores the signature section and the key order", () => {
