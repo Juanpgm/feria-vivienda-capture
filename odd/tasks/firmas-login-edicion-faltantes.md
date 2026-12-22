@@ -21,6 +21,8 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - **S4** "La app debe poder detectar cuando haya un dato faltante en la postulación como la cedula o la firma, o algún otro dato y avisar y redirigir al campo para completarlo por parte de un usuario."
   - S4a. Missing photos, signature and every field the form demands are in `faltantes`.
   - S4b. Each one links to its exact field, photo, signature or document requirement.
+- **S5** "Cuando en esta pantalla busque un número haz que busque automáticamente en la tabla" (list of postulaciones, on a phone).
+  - S5a. The table filters by itself while the person types; the button and Enter keep working.
 
 ## Tasks
 
@@ -28,7 +30,10 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - T2 (S1) detection and crop, PDF, shared capture component. Inline. Done: bbedb9c.
 - T3 (S3, S4) server: edit validated records, document number, signature and photos; faltantes. Inline. Done: e55475f.
 - T4 (S3, S4) edit form, detail page, documents anchors, Mi cuenta. Inline. Done: 47df84f (account), 0b9b725 (edit, detail, anchors).
-- T5 independent verifier (stored data and auth), full suites, push, production check, test data clean-up.
+- T5 (S1-S4) independent verifier (stored data and auth), push, production check. Inline. Done: e0abd23, 3f498f9, 63bf223, f7be4f2; `main` = f7be4f2.
+- T6 (S4) registro suites brought up to date with the current screens, and the focus on a list of checkboxes left empty. Inline. In progress.
+- T8 (S5) `FiltroPostulaciones`: the filter submits itself after a pause. Inline. RED: 8 rows instead of 1 (`admin-lista.spec.ts`); GREEN 3/3.
+- T7 suites `admin-postulaciones`, `admin-documentos`, `admin-usuarios`, `mejoramiento-*`. Inline. Pending.
 
 ## Log
 
@@ -37,3 +42,9 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - **L3** Evidence: `evaluarTinta` uses fixed thresholds (ink < 140, mean background >= 170) over the whole image and refuses anything but `image/*`.
 - **L4** 2026-12-21, decisions. Reopening is its own step (`POST /api/postulaciones/[id]/reabrir`, confirmed in a dialog): it voids the validation, whose record stays with `anulada*`, and only then the edit opens. The id never changes with the document number: who holds a number is asked by query (`comoTitular`); a person whose id is taken by a corrected record gets a random one. A new signature of an account gets its own S3 key, so visits already signed keep showing theirs. The account files live under `inspectores/{uid}/`, the prefix the bucket policy already covers.
 - **L5** Evidence: unit 826 passed, 10 skipped; lint 0 errors; typecheck clean; `npm run build` ok; `publico` 26/26; `admin-edicion.spec.ts` 6/6 against the real backend, edited by an account with the role Usuario (32 kinds of missing item get the focus). Found on the way: the focus was taken as given on a hidden tab, and "Condición especial" had no target.
+- **L6** 2026-12-21, user, verbatim: "adicionalmente si se guardaron las firmas que faltan intenta recuperarlas"; "Revisa también si es un problema de visualización o si efectivamente en el proceso de registro esas imágenes de las firmas no quedaron guardadas"; "Corrige los fallos"; "Ok, entonces publicarlo a Main (producción) para poder verlo". Three records were reported without signature (PSE-000005, PSE-000009, PSE-000011; the message with names and document numbers is not copied here).
+- **L7** Evidence: no signature was lost. pdf-lib reads a JPEG through `imageData.buffer` and ignores `byteOffset`, so a small Node Buffer failed and the signature printed blank; PSE-000006 had it too. The detail page never showed the applicant's signature. After the push the four print complete in production.
+- **L8** Evidence: the verifier met every S# except one blocker (the joined identity PDF could be removed before its replacement existed), fixed in e0abd23. It did not see 3f498f9, 63bf223 and f7be4f2. Production after the push: login 4/4, signature and cédula in Mi cuenta, `admin-edicion` 6/6 with the role Usuario, public form open.
+- **L9** 2026-12-21, user, verbatim: "Entonces que falta por resolver?"; then "Si" to deleting the test record PSE-020036. Deleted in production through the app (audit entry kept); the 8 real records remain.
+- **L10** Evidence: most registro failures were stale specs (steps renamed, selects turned into radio cards, both consents mandatory). One was a defect: "Condiciones del solicitante" or "Fuentes de financiación" left empty showed the message but did not take the focus; fixed in `MultiSelect`.
+- **L11** 2026-12-21, user, verbatim: "Ya puedo probar en producción?"; then, with a screenshot of the list on a phone: "Cuando en esta pantalla busque un número haz que busque automáticamente en la tabla". `feria-vivienda.vercel.app` serves the same deployment as the other production address.
