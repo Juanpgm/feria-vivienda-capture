@@ -67,7 +67,7 @@ export function PasoSolicitante({ borradorId, documentoFijo, conAutorizacion, fo
       if (mio !== turno.current) return;
       for (const campo of LEIBLES) if (datos[campo]) setValue(P + campo, datos[campo], { shouldDirty: true, shouldValidate: true });
       setValue("documentos.legible", coincide, { shouldDirty: true });
-      setLectura(coincide ? "leido" : "no_leido");
+      setLectura(LEIBLES.some((c) => datos[c]) ? "leido" : "no_leido");
     } catch {
       // No engine (old browser, no memory, no network for its files): the form works as before, typed by hand.
       if (mio === turno.current) setLectura("no_leido");
