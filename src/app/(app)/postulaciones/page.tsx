@@ -6,8 +6,8 @@ import { listarPostulaciones } from "@/modules/postulacion/server/postulaciones.
 import { BotonBorrar } from "@/modules/postulacion/ui/BotonBorrar";
 import { EnlaceEditar } from "@/modules/postulacion/ui/EnlaceEditar";
 import { EstadoBadge } from "@/modules/postulacion/ui/DetallePostulacion";
+import { FiltroPostulaciones } from "@/modules/postulacion/ui/FiltroPostulaciones";
 import { fechaHoraBogota } from "@/shared/tiempo";
-import { controlClass } from "@/shared/ui/Field";
 import { IconoImpresora } from "@/shared/ui/Iconos";
 
 export const metadata = { title: "Postulaciones al subsidio" };
@@ -32,21 +32,7 @@ export default async function Postulaciones({ searchParams }: { searchParams: Pr
           </Link>
         </div>
       </div>
-      <form className="flex flex-wrap items-end gap-3" role="search">
-        <label className="flex w-full flex-col gap-1 text-sm font-semibold sm:w-auto">
-          Buscar
-          <input name="q" defaultValue={q} placeholder="Radicado, documento o nombre" className={`${controlClass} w-full sm:w-72`} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Estado
-          <select name="estado" defaultValue={estado} className={`${controlClass} w-44`}>
-            <option value="">Todos</option>
-            <option value="sin_validar">Sin validar</option>
-            <option value="valido">Válido</option>
-          </select>
-        </label>
-        <button className="min-h-11 rounded-lg border border-border px-4 font-semibold">Filtrar</button>
-      </form>
+      <FiltroPostulaciones q={q} estado={estado} />
       <p className="text-sm text-muted" role="status">{filas.length} postulación(es)</p>
       {filas.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-border">
