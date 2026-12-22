@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage } from "pdf-lib";
+import { detectarFirma } from "@/modules/firma/domain/recorte";
 import { operacionesFormato, type EntradaFormato } from "../domain/formatoPdf";
 
 const PLANTILLA = path.join(process.cwd(), "src/modules/postulacion/plantilla/formato-postulacion-v10.pdf");
@@ -54,11 +55,36 @@ export function ajustar(texto: string, fuente: PDFFont, tam: number, ancho: numb
   return { lineas: [`${corto}…`], tam: TAM_MINIMO };
 }
 
+/**
+ * PNG or JPEG picture for a PDF. The JPEG goes as a copy: pdf-lib reads it from the start of the underlying buffer, and
+ * Node keeps small files in the middle of a shared one, so it saw no picture there ("SOI not found in JPEG").
+ */
+export const imagenPdf = (doc: PDFDocument, f: { mime: string; datos: Uint8Array }): Promise<PDFImage> =>
+  f.mime === "image/png" ? doc.embedPng(f.datos) : doc.embedJpg(Uint8Array.from(f.datos));
+
+/**
+ * Until 2026-12-21 an uploaded signature was kept as the photo of the whole sheet (JPEG), unreadable in the small box of
+ * the format: only the ink is printed. The stored file does not change, and the photo is printed if no ink is found.
+ */
+export async function soloFirma(f: NonNullable<Firma>): Promise<NonNullable<Firma>> {
+  try {
+    const { default: sharp } = await import("sharp");
+    const { data, info } = await sharp(f.datos).toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const r = detectarFirma(data, info.width, info.height);
+    if (!r.ok) return f;
+    const rgba = Buffer.alloc(r.tinta.length * 4); // black, as opaque as the ink
+    r.tinta.forEach((t, i) => (rgba[i * 4 + 3] = t));
+    return { mime: "image/png", datos: await sharp(rgba, { raw: { width: r.caja.ancho, height: r.caja.alto, channels: 4 } }).png().toBuffer() };
+  } catch (e) {
+    console.warn("[pdfPostulacion] firma sin recortar", e);
+    return f;
+  }
+}
+
 /** PNG/JPEG only (the signature pad exports nothing else); an unreadable image leaves the box blank to sign by hand. */
 async function imagen(doc: PDFDocument, f: Firma): Promise<PDFImage | null> {
   try {
-    if (f?.mime === "image/png") return await doc.embedPng(f.datos);
-    if (f?.mime === "image/jpeg") return await doc.embedJpg(f.datos);
+    if (f && ["image/png", "image/jpeg"].includes(f.mime)) return await imagenPdf(doc, f.mime === "image/jpeg" ? await soloFirma(f) : f);
   } catch (e) {
     console.warn("[pdfPostulacion] firma ilegible", f?.mime, f?.datos.length, e);
   }

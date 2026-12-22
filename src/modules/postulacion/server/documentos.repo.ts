@@ -18,6 +18,7 @@ import { coincideContenido, convocatoriaSchema, DocumentoError, EXTENSIONES, MAX
 import { calcularFaltantes } from "../domain/faltantes";
 import { CONVOCATORIA_POR_DEFECTO, faltantesDocumentos, fueraDeTermino, listaDeChequeo, nombresPersonas, type Convocatoria, type DocumentoVigente } from "../domain/requisitos";
 import { leerConfig, refConfig } from "./config";
+import { imagenPdf } from "./pdfPostulacion";
 import { COLECCION, PostulacionError, type Actor } from "./postulaciones.repo";
 
 const db = () => adminDb();
@@ -171,7 +172,7 @@ export async function adjuntarIdentidad(id: string, adjuntos: readonly AdjuntoVa
   if (!pedido || vigentes(todos).some((x) => x.tipo === tipo && x.id !== salvo)) return false;
   const pdf = await PDFDocument.create();
   for (const f of fotos) {
-    const imagen = f.mime === "image/png" ? await pdf.embedPng(f.datos) : await pdf.embedJpg(f.datos);
+    const imagen = await imagenPdf(pdf, f);
     pdf.addPage([imagen.width, imagen.height]).drawImage(imagen, { x: 0, y: 0, width: imagen.width, height: imagen.height });
   }
   const datos = await pdf.save();

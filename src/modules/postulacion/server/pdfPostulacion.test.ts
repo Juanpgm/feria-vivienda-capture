@@ -1,9 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { armarDatos } from "../domain/armar";
 import { celda } from "../domain/formatoPdf";
-import { ajustar, pdfPostulacion } from "./pdfPostulacion";
+import { ajustar, imagenPdf, pdfPostulacion, soloFirma } from "./pdfPostulacion";
 
 describe("ajustar", async () => {
   const fuente = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
@@ -33,6 +34,36 @@ describe("ajustar", async () => {
 
 // A 1x1 PNG: enough to prove signatures are embedded.
 const PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
+
+describe("imagenPdf", () => {
+  it("embeds a JPEG that sits in the middle of a shared buffer, as Node gives the small files it downloads", async () => {
+    // Start of image + frame header of a 2x1 picture: what the library reads to embed it.
+    const jpeg = [0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 1, 0, 2, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9];
+    const datos = Buffer.from([...Array(16).fill(0), ...jpeg]).subarray(16);
+    const imagen = await imagenPdf(await PDFDocument.create(), { mime: "image/jpeg", datos });
+    expect([imagen?.width, imagen?.height]).toEqual([2, 1]);
+  });
+});
+
+describe("soloFirma (signatures kept as the photo of the whole sheet)", () => {
+  const hoja = (trazo: string) =>
+    sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="225" height="300"><rect width="225" height="300" fill="#bdb8ab"/>${trazo}</svg>`)).jpeg().toBuffer();
+
+  it("prints the signature alone instead of a sheet reduced to a stamp", async () => {
+    const datos = await hoja('<path d="M20 150 L50 125 L70 165 L100 130 L130 160 L170 140" fill="none" stroke="#222" stroke-width="2"/>');
+    const r = await soloFirma({ mime: "image/jpeg", datos });
+    const { width, height } = await sharp(r.datos).metadata();
+    expect(r.mime).toBe("image/png");
+    expect(width! / height!).toBeGreaterThan(3);
+  });
+
+  it("keeps the photo as it is when no signature is found or it cannot be read", async () => {
+    const vacia = { mime: "image/jpeg", datos: await hoja("") };
+    expect(await soloFirma(vacia)).toBe(vacia);
+    const rota = { mime: "image/jpeg", datos: Buffer.from("no") };
+    expect(await soloFirma(rota)).toBe(rota);
+  });
+});
 
 describe("pdfPostulacion", () => {
   it("returns the 4 pages of the format with the values drawn, even with characters outside WinAnsi", async () => {
