@@ -42,6 +42,8 @@ export async function listarUsuarios(actor: Rol) {
   const q = actor === "superadmin" ? col() : col().where("rol", "in", rolesAsignables(actor));
   const snap = await q.limit(500).get();
   return snap.docs
+    // An upload in flight while its account was deleted leaves a document with only the file key: not an account.
+    .filter((d) => d.data().rol)
     .map((d) => {
       const u = d.data() as Usuario & { rechazado_en?: { toDate(): Date } };
       const estado = estadoDe(u);

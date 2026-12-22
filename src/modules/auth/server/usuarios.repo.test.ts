@@ -23,7 +23,10 @@ const docRef = (path: string): any => ({
 });
 vi.mock("@/shared/firebase/admin", () => ({
   adminDb: () => ({
-    collection: (c: string) => ({ doc: (id: string) => docRef(`${c}/${id}`), add: async (d: Record<string, any>) => void store.set(`${c}/${store.size}`, d) }),
+    collection: (c: string) => ({
+      limit: () => ({ get: async () => ({ docs: [...store].filter(([k]) => k.split("/").length === 2 && k.startsWith(`${c}/`)).map(([k, v]) => ({ id: k.split("/")[1], data: () => v })) }) }),
+      doc: (id: string) => docRef(`${c}/${id}`), add: async (d: Record<string, any>) => void store.set(`${c}/${store.size}`, d),
+    }),
     batch: () => {
       const rutas: string[] = [];
       const lote = { delete: (r: { path: string }) => (rutas.push(r.path), lote), commit: async () => rutas.forEach((r) => store.delete(r)) };
@@ -32,7 +35,7 @@ vi.mock("@/shared/firebase/admin", () => ({
   }),
 }));
 
-import { aprobarUsuario, auditarEliminacion, borrarUsuario, estadoDe, rechazarUsuario } from "./usuarios.repo";
+import { aprobarUsuario, auditarEliminacion, borrarUsuario, estadoDe, listarUsuarios, rechazarUsuario } from "./usuarios.repo";
 
 const pendiente = { correo: "p@x.co", nombre: "Pat", rol: "usuario", esta_aprobado: false, estado: "pendiente" };
 const actor = { uid: "adm", correo: "adm@cali.gov.co" };
@@ -103,6 +106,13 @@ describe("estadoDe", () => {
 });
 
 describe("deleting an account", () => {
+  it("the list of users still loads when an upload in flight left a nameless document behind", async () => {
+    store.clear();
+    store.set("usuarios/u1", { firma_key: "inspectores/u1/firma.png" });
+    store.set("usuarios/u2", { ...pendiente });
+    expect((await listarUsuarios("superadmin")).map((u) => u.nombre)).toEqual(["Pat"]);
+  });
+
   it("removes the account and its role request, and keeps its history, the other accounts and who deleted it", async () => {
     store.clear();
     const u = { ...pendiente, rol: "usuario" as const, proveedor: "password" as const, esta_aprobado: true, estado: "aprobado" as const };

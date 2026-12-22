@@ -35,7 +35,7 @@ export async function guardarObjeto(key: string, cuerpo: Uint8Array, contentType
   await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: key, Body: cuerpo, ContentType: contentType }));
 }
 
-/** Removes an object; only ever called on server-chosen keys of a visit that is not confirmed yet. */
+/** Removes an object; only ever called on server-chosen keys. */
 export async function borrarObjeto(key: string) {
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }

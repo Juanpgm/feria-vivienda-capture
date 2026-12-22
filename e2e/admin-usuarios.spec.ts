@@ -233,7 +233,7 @@ test("eliminar una cuenta aprobada: avisa, exige el motivo y la quita de la list
   await cuadro.getByRole("button", { name: "Eliminar definitivamente" }).click();
   await expect(cuadro.getByRole("alert")).toHaveText("Error interno");
   await cuadro.getByRole("button", { name: "Eliminar definitivamente" }).click();
-  await expect(page.getByText("Cuenta de Marta Rojas eliminada.")).toBeVisible();
+  await expect(page.getByText("Cuenta de Marta Rojas eliminada.")).toBeFocused();
   await expect(cuadro).toHaveCount(0);
   await expect(aprobados.getByText("Marta Rojas", { exact: true })).toHaveCount(0);
   expect(sim.llamadas.at(-1)).toMatchObject({ accion: "eliminar", body: { motivo: "Ya no trabaja en la entidad" } });

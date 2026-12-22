@@ -216,9 +216,9 @@ function BotonEliminar({ u, ejecutar, disabled }: { u: FilaUsuario; ejecutar: Ej
       {abierto && (
         <CuadroConfirmar titulo={`Eliminar la cuenta de ${u.nombre}`} confirmar="Eliminar definitivamente" peligro onConfirmar={eliminar} onCerrar={() => setAbierto(false)}>
           <p>
-            <strong>{u.correo}</strong> no podrá volver a ingresar y, si tiene la sesión abierta, se cerrará. No se puede deshacer.
+            <strong>{u.correo}</strong> perderá el acceso y, si tiene la sesión abierta, se cerrará. No se puede deshacer.
           </p>
-          <p className="text-sm text-muted">Lo que registró se conserva con su nombre. Para volver a usar la app tendrá que crear otra cuenta y esperar la aprobación.</p>
+          <p className="text-sm text-muted">Lo que registró se conserva con su nombre, pero nadie más podrá completar las visitas que dejó con fotos sin enviar. Si vuelve a ingresar o a registrarse, será una cuenta nueva pendiente de aprobación.</p>
           <Field label="Motivo" hint={`Obligatorio, mínimo ${MOTIVO_MIN} caracteres. Por ejemplo: ya no trabaja en la entidad.`}>
             {(a11y) => <TextArea {...a11y} rows={2} maxLength={MOTIVO_MAX} value={motivo} onChange={(ev) => setMotivo(ev.target.value)} />}
           </Field>
@@ -368,7 +368,8 @@ export function PanelUsuarios({ roles, uidActual }: { roles: Rol[]; uidActual: s
             : `Cuenta de ${u.nombre} no aprobada.`,
     );
     await cargar();
-    estado.current?.focus(); // the row that held focus is gone
+    // The row that held focus is gone; wait for its confirm box to go too, a modal keeps the focus inside.
+    setTimeout(() => estado.current?.focus());
     return null;
   };
 
