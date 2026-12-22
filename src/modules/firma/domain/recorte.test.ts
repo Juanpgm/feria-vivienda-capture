@@ -67,6 +67,26 @@ describe("detectarFirma", () => {
     espera(h.d, 100, 300, 353, 71);
   });
 
+  it("keeps a whole name written in separate letters, the short and the faint ones included", () => {
+    const h = hoja(250, 235);
+    // Capitals of 40, small letters of 14 with wide gaps, and a word that the pen barely marked.
+    for (const x of [60, 218, 376]) h.rect(x, 300, 3, 40, [30, 40, 90]);
+    for (const x of [80, 105, 130, 155, 180]) h.rect(x, 326, 4, 14, [30, 40, 90]);
+    for (const x of [238, 263, 288, 313, 338]) {
+      h.rect(x, 326, 4, 14, [222, 212, 218]);
+      h.rect(x, 330, 4, 3, [170, 160, 175]);
+    }
+    for (const x of [396, 421, 446]) h.rect(x, 326, 4, 14, [30, 40, 90]);
+    espera(h.d, 60, 300, 390, 40);
+  });
+
+  it("keeps the faint tail that a poor scan breaks in dashes", () => {
+    const h = hoja(250, 245);
+    h.firma(150, 300);
+    for (let i = 0; i < 12; i++) h.rect(320 + i * 9, 332 + (i % 3), 5, 2, [185, 185, 190]);
+    espera(h.d, 150, 300, 274, 61);
+  });
+
   it("accepts a signature that fills the picture and one in red or light ink", () => {
     for (const c of [[190, 30, 40], [120, 130, 170]] as Color[]) {
       const h = hoja(245, 235);

@@ -15,6 +15,8 @@ export const NO_ES_FIRMA = "El archivo no parece una firma. Debe ser la firma en
 
 /** How much darker than the paper a pixel must be to be ink (share of the paper's brightness). */
 const CONTRASTE = 0.2;
+/** Softer ink that still belongs to a stroke, when some of the stroke reaches CONTRASTE (a pen that barely marked). */
+const CONTRASTE_SUAVE = 0.08;
 /** Paper is the lightest thing in the picture: darker zones (the table) hold no ink. */
 const PAPEL_MIN = 0.45;
 /** Brightness (0-255) of the darkest sheet accepted: below it there is no paper in the picture. */
@@ -22,7 +24,7 @@ const CLARO_MIN = 100;
 /** More ink than this is a photo of something else. */
 const TINTA_MAX = 0.35;
 
-type Trazo = { x0: number; y0: number; x1: number; y1: number; area: number; borde: boolean };
+type Trazo = { x0: number; y0: number; x1: number; y1: number; area: number; fuerte: number; borde: boolean };
 const w = (t: Trazo) => t.x1 - t.x0 + 1;
 const h = (t: Trazo) => t.y1 - t.y0 + 1;
 
@@ -87,8 +89,8 @@ export function detectarFirma(rgba: ArrayLike<number>, ancho: number, alto: numb
   const trazos: Trazo[] = [];
   const pila: number[] = [];
   for (let i0 = 0; i0 < n; i0++) {
-    if (etiqueta[i0] || oscuro[i0] <= CONTRASTE * 255) continue;
-    const t: Trazo = { x0: ancho, y0: alto, x1: 0, y1: 0, area: 0, borde: false };
+    if (etiqueta[i0] || oscuro[i0] <= CONTRASTE_SUAVE * 255) continue;
+    const t: Trazo = { x0: ancho, y0: alto, x1: 0, y1: 0, area: 0, fuerte: 0, borde: false };
     trazos.push(t);
     etiqueta[i0] = trazos.length;
     pila.push(i0);
@@ -97,6 +99,7 @@ export function detectarFirma(rgba: ArrayLike<number>, ancho: number, alto: numb
       const x = i % ancho;
       const y = (i - x) / ancho;
       t.area++;
+      if (oscuro[i] > CONTRASTE * 255) t.fuerte++;
       if (x < t.x0) t.x0 = x;
       if (x > t.x1) t.x1 = x;
       if (y < t.y0) t.y0 = y;
@@ -104,7 +107,7 @@ export function detectarFirma(rgba: ArrayLike<number>, ancho: number, alto: numb
       for (let yy = Math.max(0, y - 1); yy <= Math.min(alto - 1, y + 1); yy++)
         for (let xx = Math.max(0, x - 1); xx <= Math.min(ancho - 1, x + 1); xx++) {
           const j = yy * ancho + xx;
-          if (!etiqueta[j] && oscuro[j] > CONTRASTE * 255) {
+          if (!etiqueta[j] && oscuro[j] > CONTRASTE_SUAVE * 255) {
             etiqueta[j] = trazos.length;
             pila.push(j);
           }
@@ -130,6 +133,7 @@ export function detectarFirma(rgba: ArrayLike<number>, ancho: number, alto: numb
     const largo = Math.max(w(t), h(t));
     const corto = Math.min(w(t), h(t));
     if (largo < mayor * 0.005 || t.area < 6) return false; // speck
+    if (t.fuerte < 3) return false; // shadow, or the other side of the sheet showing through
     if (largo > mayor * 0.05 && corto * 12 < largo) return false; // rule to sign on, fold, edge
     if (largo > mayor * 0.1 && orilla[k] > t.area * 0.85) return false; // frame of a form, corner of the sheet
     if (corto > mayor * 0.03 && t.area > w(t) * h(t) * 0.6) return false; // solid block
@@ -147,7 +151,8 @@ export function detectarFirma(rgba: ArrayLike<number>, ancho: number, alto: numb
   const altura = h(trazos[semilla]);
   if (trazos.filter((t, k) => sirve[k] && h(t) > altura * 0.5).length > 60) return { ok: false, mensaje: SIN_FIRMA };
 
-  // Its other strokes: next to it on the same line and of a comparable height, or inside its box (dots, accents).
+  // Its other strokes: next to it on the same line, whatever their height (a name in separate letters, a tail broken in
+  // dashes): to print a label beside the signature is better than to lose part of it. Or inside its box (dots, accents).
   const caja = { ...trazos[semilla] };
   const parte = new Uint8Array(trazos.length);
   parte[semilla] = 1;
@@ -157,8 +162,8 @@ export function detectarFirma(rgba: ArrayLike<number>, ancho: number, alto: numb
       if (parte[k] || !sirve[k]) return;
       const gx = Math.max(0, t.x0 - caja.x1, caja.x0 - t.x1);
       const gy = Math.max(0, t.y0 - caja.y1, caja.y0 - t.y1);
-      const comparable = h(t) > altura * 0.3 && gx < altura && gy < altura * 0.25;
-      if (!comparable && !(gx <= altura * 0.1 && gy <= altura * 0.1)) return;
+      const seguida = gx < altura && gy < (h(t) > altura * 0.3 ? altura * 0.25 : 1);
+      if (!seguida && !(gx <= altura * 0.1 && gy <= altura * 0.1)) return;
       parte[k] = 1;
       cambio = true;
       caja.x0 = Math.min(caja.x0, t.x0);
