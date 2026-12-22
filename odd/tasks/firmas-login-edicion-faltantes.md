@@ -22,6 +22,8 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
   - S4a. Missing photos, signature and every field the form demands are in `faltantes`.
   - S4b. Each one links to its exact field, photo, signature or document requirement.
 - **S5** "Cuando en esta pantalla busque un número haz que busque automáticamente en la tabla" (list of postulaciones, on a phone).
+- **S6** "La búsqueda por nombre distingue las tildes: «GONZALEZ» no encuentra a «González»." The list of postulaciones finds a name with or without accents.
+- **S7** "Siguen activas las cuentas de prueba prueba.e2e…, porque la app no permite borrar cuentas aprobadas., permite borrarlas". An admin deletes an approved account of a role they manage, never their own, with a reason.
   - S5a. The table filters by itself while the person types; the button and Enter keep working.
 
 ## Tasks
@@ -33,6 +35,8 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - T5 (S1-S4) independent verifier (stored data and auth), push, production check. Inline. Done: e0abd23, 3f498f9, 63bf223, f7be4f2; `main` = f7be4f2.
 - T6 (S4) registro suites brought up to date with the current screens, and the focus on a list of checkboxes left empty. Inline. Done: c3140fd.
 - T8 (S5) `FiltroPostulaciones`: the filter submits itself after a pause. Inline. RED: 8 rows instead of 1 (`admin-lista.spec.ts`); GREEN 3/3. Done: a953d1a.
+- T9 (S6) `listarPostulaciones` compares with `normalizarBusqueda`. Inline. RED: «GONZALEZ» found nothing; GREEN. Done: 458861e.
+- T10 (S7) `POST /api/usuarios/[uid]/eliminar` and the button in Usuarios. Inline. Order: audit (`auditoria_borrado_usuarios`), access, data, identity document; the signature stays for the visits already signed. Risk: items 1 and 2. Done: 6238d22, ee715aa.
 - T7 suites `admin-postulaciones`, `admin-documentos`, `admin-usuarios`, `mejoramiento-*`. Inline. Done.
 
 ## Log
@@ -50,3 +54,6 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - **L11** 2026-12-21, user, verbatim: "Ya puedo probar en producción?"; then, with a screenshot of the list on a phone: "Cuando en esta pantalla busque un número haz que busque automáticamente en la tabla". `feria-vivienda.vercel.app` serves the same deployment as the other production address.
 - **L12** 2026-12-21, user, verbatim: "Si cuando todo esté probado avísame"; "Tienes permiso para todo" (answering that the mejoramiento suite uses the service key of `.env`).
 - **L13** Evidence: every registro suite passes; `admin-usuarios` 14/14, `admin-postulaciones` 13/13 and `admin-lista` 1/1 on localhost; `admin-documentos` 12/12 and `mejoramiento-inspector` 7/7 on production. The last two only pass there: the bucket refuses uploads from localhost (CORS 403). Every failure found was in the specs (ambiguous labels, a reload that cut an upload short). Production left as found: form open, no convocatoria, the 8 real records.
+- **L14** 2026-12-21, user: "Corrige esto : La búsqueda por nombre distingue las tildes: «GONZALEZ» no encuentra a «González». Por número no hay problema."
+- **L15** 2026-12-21, user: "Siguen activas las cuentas de prueba prueba.e2e…, porque la app no permite borrar cuentas aprobadas., permite borrarlas"
+- **L16** Evidence: `npm test` 847 passed, `admin-usuarios` 15/15 on localhost. Independent verification of T10: one blocker (the box promised the person could not come back; a Google account can, as pending), fixed in ee715aa with the focus and the nameless document left by an upload in flight. Production (ee715aa): «GONZALEZ» and «González» give the same row; an account made for the test was deleted from the screen, its open session closed, its password stopped working and a repeat answers 404. Known: if S3 refuses to delete the identity document, the account is deleted anyway and the file stays (logged). The `prueba.e2e` accounts used by the e2e suites are still there: the user can delete them now.
