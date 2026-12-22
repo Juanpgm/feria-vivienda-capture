@@ -24,6 +24,7 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - **S5** "Cuando en esta pantalla busque un número haz que busque automáticamente en la tabla" (list of postulaciones, on a phone).
 - **S6** "La búsqueda por nombre distingue las tildes: «GONZALEZ» no encuentra a «González»." The list of postulaciones finds a name with or without accents.
 - **S7** "Siguen activas las cuentas de prueba prueba.e2e…, porque la app no permite borrar cuentas aprobadas., permite borrarlas". An admin deletes an approved account of a role they manage, never their own, with a reason.
+- **S8** "EN EL APARTADO DE "Postulación" siempre debe poderse ver la firma del posulante jefe de hogar". The detail shows it outside the tabs; without one, it says so and links to register it.
   - S5a. The table filters by itself while the person types; the button and Enter keep working.
 
 ## Tasks
@@ -37,6 +38,7 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - T8 (S5) `FiltroPostulaciones`: the filter submits itself after a pause. Inline. RED: 8 rows instead of 1 (`admin-lista.spec.ts`); GREEN 3/3. Done: a953d1a.
 - T9 (S6) `listarPostulaciones` compares with `normalizarBusqueda`. Inline. RED: «GONZALEZ» found nothing; GREEN. Done: 458861e.
 - T10 (S7) `POST /api/usuarios/[uid]/eliminar` and the button in Usuarios. Inline. Order: audit (`auditoria_borrado_usuarios`), access, data, identity document; the signature stays for the visits already signed. Risk: items 1 and 2. Done: 6238d22, ee715aa.
+- T11 (S8) The signature moves from the documents tab to the top of `DetallePostulacion`. Inline. RED: not visible on opening (`admin-edicion.spec.ts`); GREEN 6/6. Done: 855fd27.
 - T7 suites `admin-postulaciones`, `admin-documentos`, `admin-usuarios`, `mejoramiento-*`. Inline. Done.
 
 ## Log
@@ -57,3 +59,6 @@ Runners: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx 
 - **L14** 2026-12-21, user: "Corrige esto : La búsqueda por nombre distingue las tildes: «GONZALEZ» no encuentra a «González». Por número no hay problema."
 - **L15** 2026-12-21, user: "Siguen activas las cuentas de prueba prueba.e2e…, porque la app no permite borrar cuentas aprobadas., permite borrarlas"
 - **L16** Evidence: `npm test` 847 passed, `admin-usuarios` 15/15 on localhost. Independent verification of T10: one blocker (the box promised the person could not come back; a Google account can, as pending), fixed in ee715aa with the focus and the nameless document left by an upload in flight. Production (ee715aa): «GONZALEZ» and «González» give the same row; an account made for the test was deleted from the screen, its open session closed, its password stopped working and a repeat answers 404. Known: if S3 refuses to delete the identity document, the account is deleted anyway and the file stays (logged). The `prueba.e2e` accounts used by the e2e suites are still there: the user can delete them now.
+- **L17** 2026-12-21: native review of 458861e..7fbbe36 granted by the user: approved, no correction. Non-blocking: an attempt that fails leaves its audit entry.
+- **L18** 2026-12-21, user: "EN EL APARTADO DE "Postulación" siempre debe poderse ver la firma del posulante jefe de hogar"
+- **L19** Evidence: `npm test` 847 passed, `admin-edicion` 6/6 on localhost; production (855fd27, phone size): the 8 real postulaciones show the signature with either tab open.
