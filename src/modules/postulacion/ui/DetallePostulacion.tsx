@@ -73,6 +73,7 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
   const foto = (tipo: string) => `/api/postulaciones/${p.id}/adjuntos/${tipo}`;
   // Missing data is completed in the form and listed here; missing documents are attached, and listed, in the documents tab.
   const validada = p.estado === "valido";
+  const tieneFirma = p.adjuntos.includes("firma");
   const datosFaltantes = p.faltantes.filter((f) => !f.ruta.startsWith("documentos."));
   const documentosFaltantes = p.faltantes.filter((f) => f.ruta.startsWith("documentos."));
 
@@ -99,6 +100,20 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
           </EnlaceEditar>
         </div>
       </header>
+
+      {/* Outside the tabs: the signature of the head of household is always in view. */}
+      <section aria-labelledby="sec-firma" className="flex flex-col items-start gap-2">
+        <h2 id="sec-firma" className="text-lg font-bold text-primary-strong">Firma del postulante (jefe del hogar)</h2>
+        {tieneFirma ? (
+          /* eslint-disable-next-line @next/next/no-img-element -- private, uncached image behind the session */
+          <img src={foto("firma")} alt="Firma del solicitante" className="h-28 w-56 rounded-lg border border-border bg-white object-contain" />
+        ) : (
+          <p className="font-semibold text-warning-text">Esta postulación no tiene firma.</p>
+        )}
+        <EnlaceEditar id={p.id} validada={validada} campo="adjuntos.firma" className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2">
+          {tieneFirma ? "Cargar otra firma" : "Registrar la firma"}
+        </EnlaceEditar>
+      </section>
 
       <PestanasDetalle
         datos={
@@ -227,7 +242,7 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
             <ListaDocumentos id={p.id} />
 
             <section aria-labelledby="fotos" className="flex flex-col gap-2">
-                <h2 id="fotos" className="text-lg font-bold text-primary-strong">Documento de identidad y firma</h2>
+                <h2 id="fotos" className="text-lg font-bold text-primary-strong">Documento de identidad</h2>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {(["documento_frente", "documento_reverso"] as const).filter((t) => p.adjuntos.includes(t)).map((t) => (
                     <figure key={t} className="flex flex-col gap-1">
@@ -239,18 +254,11 @@ export function DetallePostulacion({ p, esAdmin = false }: { p: PostulacionVista
                     </figure>
                   ))}
                 </div>
-                {p.adjuntos.includes("firma") && (
-                  <figure className="flex w-fit flex-col gap-1">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- private, uncached image behind the session */}
-                    <img src={foto("firma")} alt="Firma del solicitante" className="h-28 w-56 rounded-lg border border-border bg-white object-contain" />
-                    <figcaption className="text-sm text-muted">Firma del solicitante</figcaption>
-                  </figure>
-                )}
-                {(["documento_frente", "documento_reverso", "firma"] as const).some((t) => !p.adjuntos.includes(t)) && (
-                  <p className="font-semibold text-warning-text">Faltan fotos del documento o la firma: complételas en «Editar postulación».</p>
+                {(["documento_frente", "documento_reverso"] as const).some((t) => !p.adjuntos.includes(t)) && (
+                  <p className="font-semibold text-warning-text">Faltan fotos del documento: complételas en «Editar postulación».</p>
                 )}
                 <EnlaceEditar id={p.id} validada={validada} campo="adjuntos.documento_frente" className="inline-flex min-h-11 items-center self-start font-semibold text-primary underline underline-offset-2">
-                  Volver a cargar las fotos o la firma
+                  Volver a cargar las fotos
                 </EnlaceEditar>
               </section>
           </>

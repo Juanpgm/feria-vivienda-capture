@@ -69,6 +69,7 @@ test("the missing data leads to its field, and a missing document to its place i
   await abierta(page, `/postulaciones?q=${DOC}`);
   await page.getByRole("link", { name: /^Completar lo que falta en PSE-/ }).click();
   await page.waitForURL((u) => u.pathname === `/postulaciones/${id}`);
+  await cargada(page, "Firma del solicitante"); // seen on opening the postulación, whatever the tab
   await page.getByRole("link", { name: /^Adjuntar: Documento: / }).first().click();
   await expect(page.getByRole("tab", { name: "Documentos aportados", ...ex })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator('li[data-campo^="documentos."]:focus')).toBeVisible({ timeout: 15_000 });
