@@ -9,6 +9,7 @@ vi.mock("firebase-admin/firestore", () => ({
   FieldValue: { serverTimestamp: () => "TS", delete: () => DELETE },
 }));
 const docRef = (path: string): any => ({
+  path,
   get: async () => ({ exists: store.has(path), data: () => store.get(path) }),
   update: async (d: Record<string, any>) => {
     const next = { ...store.get(path) };
@@ -21,10 +22,17 @@ const docRef = (path: string): any => ({
   collection: (n: string) => ({ add: async (d: Record<string, any>) => void store.set(`${path}/${n}/${store.size}`, d) }),
 });
 vi.mock("@/shared/firebase/admin", () => ({
-  adminDb: () => ({ collection: () => ({ doc: (id: string) => docRef(`usuarios/${id}`) }) }),
+  adminDb: () => ({
+    collection: (c: string) => ({ doc: (id: string) => docRef(`${c}/${id}`), add: async (d: Record<string, any>) => void store.set(`${c}/${store.size}`, d) }),
+    batch: () => {
+      const rutas: string[] = [];
+      const lote = { delete: (r: { path: string }) => (rutas.push(r.path), lote), commit: async () => rutas.forEach((r) => store.delete(r)) };
+      return lote;
+    },
+  }),
 }));
 
-import { aprobarUsuario, estadoDe, rechazarUsuario } from "./usuarios.repo";
+import { aprobarUsuario, auditarEliminacion, borrarUsuario, estadoDe, rechazarUsuario } from "./usuarios.repo";
 
 const pendiente = { correo: "p@x.co", nombre: "Pat", rol: "usuario", esta_aprobado: false, estado: "pendiente" };
 const actor = { uid: "adm", correo: "adm@cali.gov.co" };
@@ -91,5 +99,18 @@ describe("estadoDe", () => {
     expect(estadoDe({ esta_aprobado: false })).toBe("pendiente");
     expect(estadoDe({ esta_aprobado: false, estado: "rechazado" })).toBe("rechazado");
     expect(estadoDe({ esta_aprobado: true, estado: "rechazado" })).toBe("aprobado"); // approval wins
+  });
+});
+
+describe("deleting an account", () => {
+  it("removes the account and its role request, and keeps its history, the other accounts and who deleted it", async () => {
+    store.clear();
+    const u = { ...pendiente, rol: "usuario" as const, proveedor: "password" as const, esta_aprobado: true, estado: "aprobado" as const };
+    for (const k of ["usuarios/u1", "usuarios/u2", "solicitudes_rol/u1", "solicitudes_rol/u2", "usuarios/u1/auditoria/0"]) store.set(k, { ...u });
+    await auditarEliminacion("u1", u, actor, "Cuenta de prueba");
+    await borrarUsuario("u1");
+    const borrados = [...store].filter(([k]) => k.startsWith("auditoria_borrado_usuarios/")).map(([, v]) => v);
+    expect(borrados).toEqual([{ usuario_uid: "u1", nombre: "Pat", correo: "p@x.co", rol: "usuario", motivo: "Cuenta de prueba", por_uid: "adm", por_correo: "adm@cali.gov.co", en: "TS" }]);
+    expect([...store.keys()].filter((k) => !k.startsWith("auditoria_borrado")).sort()).toEqual(["solicitudes_rol/u2", "usuarios/u1/auditoria/0", "usuarios/u2"]);
   });
 });

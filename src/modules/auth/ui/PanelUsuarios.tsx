@@ -4,8 +4,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { fechaHoraBogota } from "@/shared/tiempo";
 import { Button } from "@/shared/ui/Button";
 import { Card } from "@/shared/ui/Card";
-import { TextArea, controlClass } from "@/shared/ui/Field";
-import { ETIQUETA_ROL, MOTIVO_MAX, type Rol } from "../domain/roles";
+import { CuadroConfirmar } from "@/shared/ui/CuadroConfirmar";
+import { Field, TextArea, controlClass } from "@/shared/ui/Field";
+import { ETIQUETA_ROL, MOTIVO_MAX, MOTIVO_MIN, type Rol } from "../domain/roles";
 import { FormCrearUsuario } from "./FormCrearUsuario";
 import { post } from "./post";
 import { SolicitudesRol } from "./SolicitudesRol";
@@ -30,7 +31,7 @@ const tdAccion = "block pt-2 pb-3 md:table-cell md:py-2 md:align-top";
 const grupo = "block border-b border-border py-2 last:border-0 md:table-row-group md:py-0";
 const fila = "block md:table-row";
 
-type Accion = "aprobar" | "rechazar" | "rol";
+type Accion = "aprobar" | "rechazar" | "rol" | "eliminar";
 type Ejecutar = (accion: Accion, u: FilaUsuario, body?: unknown) => Promise<string | null>;
 
 const Dato = ({ u, rechazado }: { u: FilaUsuario; rechazado?: boolean }) => (
@@ -198,7 +199,36 @@ function FilaRechazada({ u, ejecutar }: { u: FilaUsuario; ejecutar: Ejecutar }) 
   );
 }
 
-/** Approved account: role selector. Changing the role closes that person's session (server revokes tokens). */
+/** Deletes an approved account after a warning and a mandatory reason. */
+function BotonEliminar({ u, ejecutar, disabled }: { u: FilaUsuario; ejecutar: Ejecutar; disabled: boolean }) {
+  const [abierto, setAbierto] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  async function eliminar() {
+    if (motivo.trim().length < MOTIVO_MIN) throw new Error(`Escriba el motivo, mínimo ${MOTIVO_MIN} caracteres.`);
+    const e = await ejecutar("eliminar", u, { motivo: motivo.trim() });
+    if (e) throw new Error(e);
+  }
+  return (
+    <>
+      <Button variant="danger" className="whitespace-nowrap" onClick={() => setAbierto(true)} disabled={disabled} aria-label={`Eliminar la cuenta de ${u.nombre}`}>
+        Eliminar
+      </Button>
+      {abierto && (
+        <CuadroConfirmar titulo={`Eliminar la cuenta de ${u.nombre}`} confirmar="Eliminar definitivamente" peligro onConfirmar={eliminar} onCerrar={() => setAbierto(false)}>
+          <p>
+            <strong>{u.correo}</strong> no podrá volver a ingresar y, si tiene la sesión abierta, se cerrará. No se puede deshacer.
+          </p>
+          <p className="text-sm text-muted">Lo que registró se conserva con su nombre. Para volver a usar la app tendrá que crear otra cuenta y esperar la aprobación.</p>
+          <Field label="Motivo" hint={`Obligatorio, mínimo ${MOTIVO_MIN} caracteres. Por ejemplo: ya no trabaja en la entidad.`}>
+            {(a11y) => <TextArea {...a11y} rows={2} maxLength={MOTIVO_MAX} value={motivo} onChange={(ev) => setMotivo(ev.target.value)} />}
+          </Field>
+        </CuadroConfirmar>
+      )}
+    </>
+  );
+}
+
+/** Approved account: role selector and deletion. Changing the role closes that person's session (server revokes tokens). */
 function FilaAprobada({ u, ejecutar, roles, propia }: { u: FilaUsuario; ejecutar: Ejecutar; roles: Rol[]; propia: boolean }) {
   const { ocupado, error, lanzar } = useAccion(u, ejecutar);
   const [rol, setRol] = useState(u.rol);
@@ -236,6 +266,7 @@ function FilaAprobada({ u, ejecutar, roles, propia }: { u: FilaUsuario; ejecutar
               >
                 Cambiar rol
               </Button>
+              <BotonEliminar u={u} ejecutar={ejecutar} disabled={ocupado} />
             </div>
           ) : (
             <span className="text-sm text-muted">{propia ? "Su cuenta" : "Sin acciones"}</span>
@@ -332,7 +363,9 @@ export function PanelUsuarios({ roles, uidActual }: { roles: Rol[]; uidActual: s
         ? `Cuenta de ${u.nombre} aprobada.`
         : accion === "rol"
           ? `Rol de ${u.nombre} actualizado. Su sesión se cerró y verá el nuevo rol al volver a ingresar.`
-          : `Cuenta de ${u.nombre} no aprobada.`,
+          : accion === "eliminar"
+            ? `Cuenta de ${u.nombre} eliminada.`
+            : `Cuenta de ${u.nombre} no aprobada.`,
     );
     await cargar();
     estado.current?.focus(); // the row that held focus is gone

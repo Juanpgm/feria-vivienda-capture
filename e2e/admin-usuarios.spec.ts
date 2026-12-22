@@ -211,3 +211,30 @@ for (const esquema of ["light", "dark"] as const) {
     });
   }
 }
+
+test("eliminar una cuenta aprobada: avisa, exige el motivo y la quita de la lista", async ({ page }) => {
+  const sim = await abrir(page);
+  const aprobados = seccion(page, "Aprobados");
+  await aprobados.getByRole("button", { name: "Eliminar la cuenta de Marta Rojas" }).click();
+  const cuadro = page.getByRole("dialog", { name: "Eliminar la cuenta de Marta Rojas" });
+  await expect(cuadro.getByText("No se puede deshacer.", { exact: false })).toBeVisible();
+
+  // Without a reason nothing is sent; cancelling closes it and changes nothing.
+  await cuadro.getByRole("button", { name: "Eliminar definitivamente" }).click();
+  await expect(cuadro.getByRole("alert")).toHaveText("Escriba el motivo, mínimo 10 caracteres.");
+  await cuadro.getByRole("button", { name: "Cancelar" }).click();
+  await expect(cuadro).toHaveCount(0);
+  expect(sim.llamadas).toEqual([]);
+
+  // A refusal of the server is shown in the box, which stays open to try again.
+  await aprobados.getByRole("button", { name: "Eliminar la cuenta de Marta Rojas" }).click();
+  await cuadro.getByLabel("Motivo", { exact: true }).fill("  Ya no trabaja en la entidad ");
+  sim.fallar = { status: 500, error: "Error interno" };
+  await cuadro.getByRole("button", { name: "Eliminar definitivamente" }).click();
+  await expect(cuadro.getByRole("alert")).toHaveText("Error interno");
+  await cuadro.getByRole("button", { name: "Eliminar definitivamente" }).click();
+  await expect(page.getByText("Cuenta de Marta Rojas eliminada.")).toBeVisible();
+  await expect(cuadro).toHaveCount(0);
+  await expect(aprobados.getByText("Marta Rojas", { exact: true })).toHaveCount(0);
+  expect(sim.llamadas.at(-1)).toMatchObject({ accion: "eliminar", body: { motivo: "Ya no trabaja en la entidad" } });
+});

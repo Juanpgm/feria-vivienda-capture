@@ -199,6 +199,25 @@ export async function rechazarUsuario(
   return "rechazado";
 }
 
+/** Who deleted which account, when and why. Outside the account, because its document goes away. */
+export async function auditarEliminacion(uid: string, u: Usuario, actor: { uid: string; correo: string }, motivo: string) {
+  await adminDb().collection("auditoria_borrado_usuarios").add({
+    usuario_uid: uid,
+    nombre: u.nombre,
+    correo: u.correo,
+    rol: u.rol,
+    motivo,
+    por_uid: actor.uid,
+    por_correo: actor.correo,
+    en: FieldValue.serverTimestamp(),
+  });
+}
+
+/** The account and its open role request. Its `auditoria` stays: who approved it and changed its role is history. */
+export async function borrarUsuario(uid: string) {
+  await adminDb().batch().delete(solicitudes().doc(uid)).delete(col().doc(uid)).commit();
+}
+
 /** Append-only record of who changed whom and when (AUTH-8). */
 async function auditar(uid: string, accion: string, actor: string | undefined, rol: Rol, motivo?: string | null) {
   await col().doc(uid).collection("auditoria").add({

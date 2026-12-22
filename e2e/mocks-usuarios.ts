@@ -22,7 +22,7 @@ export const usuario = (n: number, extra: Partial<UsuarioMock> = {}): UsuarioMoc
   ...extra,
 });
 
-export type Llamada = { uid: string; accion: "aprobar" | "rechazar"; body: Record<string, unknown> };
+export type Llamada = { uid: string; accion: "aprobar" | "rechazar" | "eliminar"; body: Record<string, unknown> };
 
 export type Simulador = {
   usuarios: UsuarioMock[];
@@ -44,9 +44,9 @@ export async function simularUsuarios(page: Page, usuarios: UsuarioMock[]): Prom
       }
       return route.fulfill({ json: { usuarios: sim.usuarios } });
     }
-    const m = url.pathname.match(/^\/api\/usuarios\/([^/]+)\/(aprobar|rechazar)$/);
+    const m = url.pathname.match(/^\/api\/usuarios\/([^/]+)\/(aprobar|rechazar|eliminar)$/);
     if (req.method() !== "POST" || !m) return route.fallback();
-    const [, uid, accion] = m as unknown as [string, string, "aprobar" | "rechazar"];
+    const [, uid, accion] = m as unknown as [string, string, Llamada["accion"]];
     const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
     sim.llamadas.push({ uid, accion, body });
     if (sim.fallar) {
@@ -56,7 +56,9 @@ export async function simularUsuarios(page: Page, usuarios: UsuarioMock[]): Prom
     }
     const u = sim.usuarios.find((x) => x.uid === uid);
     if (!u) return route.fulfill({ status: 404, json: { error: "Usuario no encontrado" } });
-    if (accion === "aprobar") {
+    if (accion === "eliminar") {
+      sim.usuarios = sim.usuarios.filter((x) => x !== u);
+    } else if (accion === "aprobar") {
       Object.assign(u, { estado: "aprobado", rechazado_por_correo: null, rechazado_en: null, motivo: null });
     } else {
       Object.assign(u, {

@@ -37,6 +37,8 @@ export function permisoSobreUsuario(actor: { uid: string; rol: Rol }, objetivo: 
 }
 
 export const MOTIVO_MAX = 200;
+/** Shortest reason accepted for deleting an account (it is mandatory there). */
+export const MOTIVO_MIN = 10;
 
 export const MENSAJE_RECHAZADO = "Su solicitud no fue aprobada. Comuníquese con un administrador.";
 
