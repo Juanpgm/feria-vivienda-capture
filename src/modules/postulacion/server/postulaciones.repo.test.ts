@@ -28,6 +28,8 @@ vi.mock("@/shared/firebase/admin", () => {
     doc: (id?: string) => docRef(`${path}/${id ?? `auto${n++}`}`),
     where: (a: string, b: string, c: unknown) => colRef(path, [...filtros, [a, b, c]], tope),
     limit: (n: number) => colRef(path, filtros, n),
+    orderBy: () => colRef(path, filtros, tope),
+    select: () => colRef(path, filtros, tope),
     get: async () => {
       const docs = [...store].filter(([k, d]) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes("/") && filtros.every((f) => cumple(d, f))).slice(0, tope).map(([k, d]) => ({ id: k.split("/").pop(), data: () => d }));
       return { docs, empty: !docs.length };
@@ -63,7 +65,7 @@ vi.mock("@/modules/ciudadano/server/ciudadanos.repo", () => ({ derivar: (t: stri
 vi.mock("./config", () => ({ leerConfig: async () => ({}), refConfig: () => ({}) }));
 
 import type { AdjuntoValidado } from "@/modules/documentos/server/adjuntos.repo";
-import { COLECCION, COLECCION_VALIDACIONES, consultarPorDocumento, crearPostulacion, editarPostulacion, postulacionIdDe, reabrirPostulacion, type Envio } from "./postulaciones.repo";
+import { COLECCION, COLECCION_VALIDACIONES, consultarPorDocumento, crearPostulacion, editarPostulacion, listarPostulaciones, postulacionIdDe, reabrirPostulacion, type Envio } from "./postulaciones.repo";
 
 const actor = { uid: "u1", correo: "ana@example.com" };
 const datos = (doc: string, integrantes: string[] = []) => ({ solicitante: { numero_documento: doc, nombre_completo: `Persona ${doc}` }, hogar: { integrantes: integrantes.map((numero_documento) => ({ numero_documento })) }, postulacion: {} }) as unknown as Envio["datos"];
@@ -159,5 +161,26 @@ describe("reabrirPostulacion", () => {
     await expect(reabrirPostulacion(id, actor)).rejects.toMatchObject({ status: 409 });
     await expect(reabrirPostulacion("no-existe", actor)).rejects.toMatchObject({ status: 404 });
     expect(store.size).toBe(antes);
+  });
+});
+
+describe("listarPostulaciones", () => {
+  beforeEach(() => {
+    store.clear();
+    store.set(`${COLECCION}/a`, { radicado: "PSE-000001", estado: "valido", solicitante: { nombre_completo: "Luz María González Núñez", numero_documento: "30704845" } });
+    store.set(`${COLECCION}/b`, { radicado: "PSE-000002", estado: "valido", solicitante: { nombre_completo: "Pedro Gomez", numero_documento: "AB12345" } });
+  });
+  const ids = async (q: string) => (await listarPostulaciones({ q })).map((f) => f.id);
+
+  it("finds a name with or without accents, on either side and in any case", async () => {
+    for (const q of ["GONZALEZ", "gonzález", "maria gonzalez", "NUNEZ", "  Luz   María "]) expect(await ids(q), q).toEqual(["a"]);
+    expect(await ids("Gómez")).toEqual(["b"]);
+  });
+
+  it("still finds by document number, with or without dots, and by radicado", async () => {
+    for (const q of ["30704845", "30.704.845", "pse-000001"]) expect(await ids(q), q).toEqual(["a"]);
+    expect(await ids("ab123")).toEqual(["b"]);
+    expect(await ids("")).toEqual(["a", "b"]);
+    expect(await ids("nadie")).toEqual([]);
   });
 });

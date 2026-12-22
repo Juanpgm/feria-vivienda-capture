@@ -12,6 +12,7 @@ import { leerConfig, refConfig } from "./config";
 import { firmarAcceso, firmarCarga, vencimiento, verificarAcceso, verificarCarga, type Verificacion, type VigenciaDias } from "./accesoQr";
 import type { AdjuntoValidado } from "@/modules/documentos/server/adjuntos.repo";
 import { formatearRadicado } from "@/modules/registro/domain/radicado";
+import { normalizarBusqueda } from "@/shared/busqueda";
 import { adminDb } from "@/shared/firebase/admin";
 import { fechaBogota, isoBogota } from "@/shared/tiempo";
 import type { DatosPostulacion } from "../domain/armar";
@@ -352,9 +353,9 @@ export async function listarPostulaciones({ estado, q }: { estado?: string; q?: 
       creado_en: aIso(d.creado_en), origen: String(d.origen ?? ""), prueba: d.prueba === true,
     };
   });
-  const t = q?.trim().toUpperCase();
+  const t = normalizarBusqueda(q ?? "");
   const porEstado = estado === "sin_validar" || estado === "valido" ? filas.filter((f) => f.estado === estado) : filas;
-  return t ? porEstado.filter((f) => f.radicado.includes(t) || f.documento.includes(t.replace(/[^A-Z0-9]/g, "")) || f.nombre.toUpperCase().includes(t)) : porEstado;
+  return t ? porEstado.filter((f) => f.radicado.toLowerCase().includes(t) || f.documento.toLowerCase().includes(t.replace(/[^a-z0-9]/g, "")) || normalizarBusqueda(f.nombre).includes(t)) : porEstado;
 }
 
 /**
