@@ -6,8 +6,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { PASOS } from "../src/modules/registro/ui/pasos";
 import { hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
 import { entradaFoto, nuevoRegistro, siguiente, tituloPaso, type NumeroPaso } from "./ayudas";
-import { TEXTO_TRATAMIENTO } from "./ayudas-envio";
-import { archivoTexto, imagenConExif, imagenGrande, imagenPequena, imagenPng, textoComoJpeg } from "./imagenes";
+import { TEXTO_SENSIBLES, TEXTO_TRATAMIENTO } from "./ayudas-envio";
+import { archivoTexto, imagenConExif, imagenGrande, imagenPequena, imagenPng, imagenReverso, textoComoJpeg } from "./imagenes";
 
 test.beforeAll(() => {
   if (!hayEstadoAuth()) throw new Error(MENSAJE_SIN_SESION);
@@ -64,23 +64,25 @@ async function abrirPasoDocumentos(page: Page) {
   await expect(tituloPaso(page, PASO_DOCUMENTOS)).toBeVisible();
   // Locked until the consent is given.
   await expect(entradaFoto(page, "frente")).toHaveCount(0);
-  await page.getByRole("checkbox", { name: TEXTO_TRATAMIENTO, exact: true }).check();
+  for (const name of [TEXTO_TRATAMIENTO, TEXTO_SENSIBLES]) await page.getByRole("checkbox", { name, exact: true }).check();
   await expect(entradaFoto(page, "frente")).toBeVisible();
   return subidas;
 }
 
 const miniatura = (page: Page, lado: "frente" | "reverso") => page.getByRole("img", { name: new RegExp(`Vista previa: ${lado}`) });
-const seccion = (page: Page, lado: "frente" | "reverso") => page.getByRole("region", { name: lado === "frente" ? "Frente del documento" : "Reverso del documento" });
+const seccion = (page: Page, lado: "frente" | "reverso") => page.getByRole("region", { name: lado === "frente" ? "1. Parte de adelante de la cédula" : "2. Parte de atrás de la cédula" });
+/** Shown while the side has no photo. */
+const dibujo = (page: Page, lado: "frente" | "reverso") => page.getByRole("img", { name: `Dibujo del ${lado} de la cédula` });
 
 test.describe("documento de identidad: captura", () => {
   test("avisa quien ve las fotos y exige las dos para continuar", async ({ page }) => {
     const subidas = await abrirPasoDocumentos(page);
-    await expect(page.getByText("solo pueden ser vistas por el personal administrador")).toBeVisible();
-    await expect(seccion(page, "frente")).toContainText("Sin foto");
+    await expect(page.getByText("Solo el personal administrador puede verlas")).toBeVisible();
+    await expect(dibujo(page, "frente")).toBeVisible();
 
     await siguiente(page);
     await expect(page.getByText("Falta la foto del frente del documento", { exact: true })).toBeVisible();
-    await expect(page.getByText("Falta la foto del reverso del documento", { exact: true })).toBeVisible();
+    await expect(seccion(page, "reverso")).toContainText("Primero tome la foto de la parte de adelante."); // one side at a time
     await expect(page.getByText("Revise los campos marcados antes de continuar.")).toBeVisible();
     await expect(tituloPaso(page, PASO_DOCUMENTOS)).toBeVisible(); // did not advance
 
@@ -114,9 +116,9 @@ test.describe("documento de identidad: captura", () => {
 
   test("un PNG se convierte a JPEG", async ({ page }) => {
     await abrirPasoDocumentos(page);
-    await entradaFoto(page, "reverso").setInputFiles(await imagenPng(page));
-    await expect(miniatura(page, "reverso")).toBeVisible();
-    expect((await fotoGuardada(page, "reverso"))!.cabecera).toEqual([0xff, 0xd8, 0xff]);
+    await entradaFoto(page, "frente").setInputFiles(await imagenPng(page));
+    await expect(miniatura(page, "frente")).toBeVisible();
+    expect((await fotoGuardada(page, "frente"))!.cabecera).toEqual([0xff, 0xd8, 0xff]);
   });
 
   test("rechaza archivos que no son imagen, sea cual sea su nombre o tipo declarado", async ({ page }) => {
@@ -146,13 +148,13 @@ test.describe("documento de identidad: captura", () => {
     await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page));
     await expect(seccion(page, "frente")).toContainText("640 × 400 px");
 
-    await seccion(page, "frente").getByRole("button", { name: "Volver a tomar" }).click(); // opens the picker; we answer it directly
+    await seccion(page, "frente").getByRole("button", { name: "Volver a tomar" }).click(); // opens the camera; a file chosen instead closes it
     await entradaFoto(page, "frente").setInputFiles(await imagenConExif(page));
     await expect(seccion(page, "frente")).toContainText("400 × 800 px");
     expect(await clavesFoto(page)).toHaveLength(1);
 
     await seccion(page, "frente").getByRole("button", { name: "Quitar" }).click();
-    await expect(seccion(page, "frente")).toContainText("Sin foto");
+    await expect(dibujo(page, "frente")).toBeVisible();
     await expect(miniatura(page, "frente")).toHaveCount(0);
     expect(await clavesFoto(page)).toEqual([]);
     await siguiente(page);
@@ -164,7 +166,7 @@ test.describe("documento de identidad: borrador", () => {
   test("las fotos sobreviven a recargar, no se guardan dentro del borrador y permiten continuar al resumen", async ({ page }) => {
     const subidas = await abrirPasoDocumentos(page);
     await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page, "a.jpg"));
-    await entradaFoto(page, "reverso").setInputFiles(await imagenPequena(page, "b.jpg", "#d5742a"));
+    await entradaFoto(page, "reverso").setInputFiles(await imagenReverso(page, "b.jpg"));
     await expect(miniatura(page, "reverso")).toBeVisible();
     await expect(page.getByRole("status")).toContainText("Borrador guardado");
 
@@ -187,7 +189,7 @@ test.describe("documento de identidad: borrador", () => {
   test("descartar el borrador elimina tambien las fotos", async ({ page }) => {
     await abrirPasoDocumentos(page);
     await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page));
-    await entradaFoto(page, "reverso").setInputFiles(await imagenPequena(page));
+    await entradaFoto(page, "reverso").setInputFiles(await imagenReverso(page));
     await expect(miniatura(page, "reverso")).toBeVisible();
     expect(await clavesFoto(page)).toHaveLength(2);
 
@@ -201,7 +203,7 @@ test.describe("documento de identidad: borrador", () => {
   test("si el borrador marca una foto que ya no esta en el equipo, la marca se corrige y el paso queda incompleto", async ({ page }) => {
     await abrirPasoDocumentos(page);
     await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page));
-    await entradaFoto(page, "reverso").setInputFiles(await imagenPequena(page));
+    await entradaFoto(page, "reverso").setInputFiles(await imagenReverso(page));
     await expect(miniatura(page, "reverso")).toBeVisible();
     await expect(page.getByRole("status")).toContainText("Borrador guardado");
     await idb(page, `for (const k of (await req(st.getAllKeys())).map(String).filter((k) => k.startsWith("foto:")).slice(0, 1)) await req(st.delete(k));`);
@@ -219,14 +221,16 @@ test.describe("documento de identidad: camara en vivo (escritorio)", () => {
       navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
     });
     await abrirPasoDocumentos(page);
-    await seccion(page, "frente").getByRole("button", { name: "Usar la cámara" }).click();
-    await expect(seccion(page, "frente").getByRole("alert")).toContainText("el permiso fue denegado");
-    await seccion(page, "frente").getByRole("button", { name: "Cerrar cámara" }).click();
+    await seccion(page, "frente").getByRole("button", { name: "Abrir la cámara" }).click();
+    const camara = page.getByRole("dialog", { name: "Cámara guiada: Parte de adelante" });
+    await expect(camara.getByRole("alert")).toContainText("el permiso fue denegado");
+    await camara.getByRole("button", { name: "Cerrar", exact: true }).first().click();
+    await expect(camara).toHaveCount(0);
     await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page));
     await expect(miniatura(page, "frente")).toBeVisible();
   });
 
-  test("captura un cuadro de la camara y lo procesa como cualquier otra foto", async ({ page }) => {
+  test("la toma manual guarda solo lo que queda dentro del marco", async ({ page }) => {
     await page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = async () => {
         const c = document.createElement("canvas");
@@ -236,20 +240,21 @@ test.describe("documento de identidad: camara en vivo (escritorio)", () => {
         setInterval(() => {
           ctx.fillStyle = "#2a7";
           ctx.fillRect(0, 0, 640, 480);
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(Math.random() * 500, 100, 100, 100);
+          ctx.fillStyle = "#fff"; // moves: the automatic shot never sees a still card
+          const x = Math.random() * 60;
+          for (let y = 100; y < 380; y += 30) ctx.fillRect(100 + x, y, 380, 12);
         }, 50);
         return c.captureStream(20);
       };
     });
     await abrirPasoDocumentos(page);
-    await seccion(page, "reverso").getByRole("button", { name: "Usar la cámara" }).click();
-    const capturar = seccion(page, "reverso").getByRole("button", { name: "Capturar" });
-    await expect(capturar).toBeEnabled();
-    await expect(capturar).toBeFocused();
-    await capturar.click();
-    await expect(miniatura(page, "reverso")).toBeVisible();
-    await expect(seccion(page, "reverso")).toContainText("640 × 480 px");
-    await expect(seccion(page, "reverso").getByRole("button", { name: "Cerrar cámara" })).toHaveCount(0);
+    await seccion(page, "frente").getByRole("button", { name: "Abrir la cámara" }).click();
+    const camara = page.getByRole("dialog", { name: "Cámara guiada: Parte de adelante" });
+    await camara.getByRole("button", { name: "Tomar foto manualmente" }).click();
+    await camara.getByRole("button", { name: "Capturar foto" }).click();
+    await camara.getByRole("button", { name: "Sí, usar esta foto" }).click();
+    await expect(camara).toHaveCount(0);
+    await expect(miniatura(page, "frente")).toBeVisible();
+    await expect(seccion(page, "frente")).toContainText("533 × 336 px"); // the guide frame, not the 640 x 480 picture
   });
 });

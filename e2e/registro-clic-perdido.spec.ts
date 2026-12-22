@@ -4,7 +4,7 @@
 // the button while the validation runs, and assert the FIRST click worked. No `soltarFoco` workaround on purpose.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
-import { HOY, avanzarHasta, nuevoRegistro, type NumeroPaso } from "./ayudas";
+import { CAMPO_FUENTES, casilla, HOY, avanzarHasta, nuevoRegistro, type NumeroPaso } from "./ayudas";
 import { generarCasos } from "./datos-prueba";
 
 test.beforeAll(() => {
@@ -71,7 +71,7 @@ const ESCENARIOS: Escenario[] = [
   {
     nombre: "financiero: fuentes vacías -> control segmentado del seguro",
     paso: 4,
-    origen: (p) => p.getByRole("combobox", { name: "Fuentes de financiación", ...exacto }),
+    origen: (p) => casilla(p, CAMPO_FUENTES, "Recursos propios"),
     destino: (p) => grupo(p, "¿El inmueble tenía seguro?").getByRole("radio", { name: "Sí", ...exacto }),
     verificar: (p) => expect(grupo(p, "¿El inmueble tenía seguro?").getByRole("radio", { name: "Sí", ...exacto })).toBeChecked(),
   },

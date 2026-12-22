@@ -73,7 +73,7 @@ export function MultiSelect({ label, hint, error, options, value, onChange, onBl
                 key={o.value}
                 className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 has-checked:border-2 has-checked:border-primary has-checked:bg-surface"
               >
-                <input type="checkbox" className="check" checked={value.includes(o.value)} onChange={() => alternar(o)} />
+                <input type="checkbox" className="check" aria-invalid={a11y["aria-invalid"]} checked={value.includes(o.value)} onChange={() => alternar(o)} />
                 <span className="font-medium">{o.label}</span>
               </label>
             ))}

@@ -2,7 +2,6 @@
 // of the submit is answered by an in-memory double (ayudas-envio.ts): NOTHING is written to Firestore. The double
 // validates each POST with the REAL registroSchema. Each test runs in a fresh browser context (empty IndexedDB).
 import { expect, test, type Page } from "@playwright/test";
-import { registroSchema } from "../src/modules/registro/domain/schema";
 import { hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
 import { avanzarHasta, HOY, llenarFotos, nuevoRegistro, siguiente, tituloPaso } from "./ayudas";
 import {
@@ -31,7 +30,7 @@ test.describe("envio completo: los 6 pasos hasta la confirmacion", () => {
 
       // Review: consent status, the send action locked until the signature below, no signature image.
       await expect(page.getByRole("region", { name: "Autorización de datos", exact: true })).toContainText("Autorizado");
-      await expect(page.getByRole("region", { name: "Requisitos para enviar", exact: true })).toContainText("Firma del solicitante");
+      await expect(page.getByRole("region", { name: "Antes de enviar", exact: true })).toContainText("Firma: Fírmela más abajo");
       await expect(botonEnviar(page)).toBeDisabled();
       await expect(page.locator("img[alt*='Firma']")).toHaveCount(0);
 
@@ -89,43 +88,33 @@ test.describe("autorizacion y fotos (paso 5)", () => {
     await expect(caja).toHaveAttribute("aria-invalid", "true");
     await expect(caja).toBeFocused();
     await expect(page.getByText("Revise los campos marcados antes de continuar.")).toBeVisible();
-    // Both boxes start unticked; the text is marked as a draft and links to the Alcaldía policy.
+    // Both boxes start unticked; the text links to the Alcaldía policy.
     await expect(page.getByRole("checkbox", { name: TEXTO_SENSIBLES, exact: true })).not.toBeChecked();
-    await expect(page.getByText(/Borrador pendiente de validación jurídica/)).toBeVisible();
     await expect(page.getByRole("link", { name: /Política de tratamiento de datos personales/ })).toHaveAttribute("href", /cali\.gov\.co.*politica-de-tratamiento-de-datos-personales/);
     await caja.check();
     // Giving the consent unlocks the photos; unticking it locks them again.
     await expect(page.getByLabel("Archivo de imagen: frente del documento", { exact: true })).toBeVisible();
     await caja.uncheck();
     await expect(page.getByLabel("Archivo de imagen: frente del documento", { exact: true })).toHaveCount(0);
-    await caja.check();
+    await llenarConsentimiento(page, { sensibles: true });
     await llenarFotos(page);
     await siguiente(page);
     await expect(tituloPaso(page, PASO.revision)).toBeVisible();
   });
 
-  test("rechazar los datos sensibles explica la consecuencia y se guarda no_autorizado", async ({ page }) => {
-    const srv = await simularServidor(page);
-    const c = caso("prot-todas");
-    await llegarAlResumenHastaConsentimiento(page, c);
+  test("los datos sensibles también son obligatorios: sin autorizarlos no se avanza", async ({ page }) => {
+    await simularServidor(page);
+    await llegarAlResumenHastaConsentimiento(page, caso("prot-todas"));
     await llenarConsentimiento(page, { sensibles: false });
-    await expect(page.getByText(/queda como «no autorizado»/)).toBeVisible();
-    await expect(page.getByText(/No se guardará lo marcado en Especial protección: .*discapacidad/i)).toBeVisible();
-    await page.getByRole("checkbox", { name: TEXTO_SENSIBLES, exact: true }).check();
-    await expect(page.getByText(/No se guardará lo marcado/)).toHaveCount(0);
-    await page.getByRole("checkbox", { name: TEXTO_SENSIBLES, exact: true }).uncheck();
-    await completarDesdeConsentimiento(page);
-
-    await expect(page.getByRole("region", { name: "Autorización de datos", exact: true })).toContainText("No autorizado");
-    await irAFirma(page);
-    await firmarEnPantalla(page);
-    await botonEnviar(page).click();
-    await expect(page.getByTestId("radicado")).toBeVisible();
-
-    const entrada = srv.posts[0];
-    expect((entrada as { consentimiento: { acepta_datos_sensibles: boolean } }).consentimiento.acepta_datos_sensibles).toBe(false);
-    // The client still sent the selection; the schema (also run by the server) strips it.
-    expect(registroSchema.parse(entrada).composicion.condiciones_especiales).toEqual(["no_autorizado"]);
+    await llenarFotos(page);
+    await siguiente(page);
+    await expect(page.getByText("Debe autorizar el tratamiento de datos sensibles para poder registrar la postulación")).toBeVisible();
+    const sensibles = page.getByRole("checkbox", { name: TEXTO_SENSIBLES, exact: true });
+    await expect(sensibles).toBeFocused();
+    await sensibles.check();
+    await siguiente(page);
+    await expect(tituloPaso(page, PASO.revision)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Autorización de datos", exact: true })).toContainText("Autorizado");
   });
 });
 
@@ -272,18 +261,18 @@ test.describe("firma y envio (paso 6)", () => {
 
     // Visiting an earlier step WITHOUT changing anything keeps the signature.
     const riel = page.getByRole("navigation", { name: "Pasos del registro" });
-    await riel.getByRole("button", { name: /Vivienda/ }).click();
+    await riel.getByRole("button", { name: /vivienda afectada/ }).click();
     await expect(tituloPaso(page, 3)).toBeVisible();
-    await riel.getByRole("button", { name: /Revisión y firma/ }).click();
+    await riel.getByRole("button", { name: /Verifique su registro/ }).click();
     await expect(page.getByText("Firma registrada.", { exact: true })).toBeVisible();
     await expect(page.getByText(/cambiaron después de firmar/)).toHaveCount(0);
 
     // Editing the address clears it.
-    await riel.getByRole("button", { name: /Vivienda/ }).click();
+    await riel.getByRole("button", { name: /vivienda afectada/ }).click();
     const direccion = page.getByLabel("Dirección del inmueble", { exact: true });
     await direccion.fill("Carrera 99 # 1-23");
     await direccion.press("Tab");
-    await riel.getByRole("button", { name: /Revisión y firma/ }).click();
+    await riel.getByRole("button", { name: /Verifique su registro/ }).click();
     await expect(page.getByText(/Los datos del registro cambiaron después de firmar/)).toBeVisible();
     await expect(pad(page)).toBeVisible();
     await expect(page.getByText("Firma registrada.", { exact: true })).toHaveCount(0);
@@ -337,11 +326,4 @@ async function llegarAlResumenHastaConsentimiento(page: Page, c: Caso) {
   await nuevoRegistro(page);
   await avanzarHasta(page, c, PASO.autorizacion);
   await expect(tituloPaso(page, PASO.autorizacion)).toBeVisible();
-}
-
-/** From the authorization step (consent already answered): photos, then the review step. */
-async function completarDesdeConsentimiento(page: Page) {
-  await llenarFotos(page);
-  await siguiente(page);
-  await expect(tituloPaso(page, PASO.revision)).toBeVisible();
 }

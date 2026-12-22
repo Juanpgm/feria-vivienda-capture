@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASOS } from "../src/modules/registro/ui/pasos";
 import { hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
-import { abrirLista, HOY, llenarSolicitante, nuevoDesdeLista, siguiente, tituloPaso } from "./ayudas";
+import { abrirLista, HOY, llenarSolicitante, nuevoDesdeLista, siguiente, TITULO_PASO, tituloPaso } from "./ayudas";
 import { generarCasos } from "./datos-prueba";
 
 test.beforeAll(() => {
@@ -75,7 +75,7 @@ test("dos borradores en paralelo: cada uno conserva sus datos y su paso, y se re
   await expect(tituloPaso(page, 2)).toBeVisible();
   await esperarGuardado(page);
   await volverALista(page);
-  await expect(fila(page, "Ana Pérez")).toContainText(`Paso 2 de ${PASOS.length}: Hogar`);
+  await expect(fila(page, "Ana Pérez")).toContainText(`Paso 2 de ${PASOS.length}: ${TITULO_PASO[2]}`);
 
   // Person B arrives while A is open: a different draft with its own id, still on step 1.
   await nuevoDesdeLista(page);
@@ -86,15 +86,15 @@ test("dos borradores en paralelo: cada uno conserva sus datos y su paso, y se re
   await volverALista(page);
 
   await expect(page.getByRole("listitem")).toHaveCount(2);
-  await expect(fila(page, "Ana Pérez")).toContainText(`Paso 2 de ${PASOS.length}: Hogar`);
-  await expect(fila(page, "Luis Gómez")).toContainText(`Paso 1 de ${PASOS.length}: Solicitante`);
+  await expect(fila(page, "Ana Pérez")).toContainText(`Paso 2 de ${PASOS.length}: ${TITULO_PASO[2]}`);
+  await expect(fila(page, "Luis Gómez")).toContainText(`Paso 1 de ${PASOS.length}: ${TITULO_PASO[1]}`);
   expect((await claves(page)).filter((k) => k.startsWith("borrador:"))).toHaveLength(2);
 
   // Resume A: step 2, and its step 1 still has A's values (B never touched them).
   await page.getByRole("link", { name: "Continuar borrador de Ana Pérez" }).click();
   await expect(tituloPaso(page, 2)).toBeVisible();
   await expect(page).toHaveURL(urlA);
-  await page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: /Solicitante/ }).click();
+  await page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: TITULO_PASO[1] }).click();
   await expect(page.getByLabel("Primer nombre", { exact: true })).toHaveValue("Ana");
   await expect(page.getByLabel("Primer apellido", { exact: true })).toHaveValue("Pérez");
   await expect(page.getByLabel("Número de documento", { exact: true })).toHaveValue(A.esperado.documento);
@@ -168,14 +168,14 @@ test("borrador legado de un solo espacio: se migra a la lista, el nombre se part
     valores: {
       solicitante: { nombre_completo: "Rosa Elena Pérez Gómez", tipo_documento: "cc" },
       inmueble: { direccion: "Calle 5 # 10-20", barrio_no_listado: true, barrio_vereda_otro: "Mi barrio" },
-      titularidad: { tipo_titularidad: "arrendatario" },
+      titularidad: { tipo_titularidad: "propietario_clt" },
     },
   });
 
   await abrirLista(page);
   await expect(page.getByRole("listitem")).toHaveCount(2);
   const legado = fila(page, "Rosa Pérez");
-  await expect(legado).toContainText(`Paso 3 de ${PASOS.length}: Vivienda`);
+  await expect(legado).toContainText(`Paso 3 de ${PASOS.length}: ${TITULO_PASO[3]}`);
   const k = await claves(page);
   expect(k).not.toContain(`borrador:${uid}`); // the old slot is gone
   expect(k).toContain(`borrador:${uid}:11111111-2222-4333-8444-555555555555`);
@@ -185,12 +185,12 @@ test("borrador legado de un solo espacio: se migra a la lista, el nombre se part
   // The new required answer is pending: the step cannot be passed without it.
   await siguiente(page);
   await expect(page.getByRole("group", { name: "¿Es su única propiedad residencial?" })).toContainText("Seleccione Sí o No");
-  await page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: /Solicitante/ }).click();
+  await page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: TITULO_PASO[1] }).click();
   await expect(page.getByLabel("Primer nombre", { exact: true })).toHaveValue("Rosa");
   await expect(page.getByLabel("Segundo nombre (opcional)", { exact: true })).toHaveValue("Elena");
   await expect(page.getByLabel("Primer apellido", { exact: true })).toHaveValue("Pérez");
   await expect(page.getByLabel("Segundo apellido (opcional)", { exact: true })).toHaveValue("Gómez");
-  await page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: /Vivienda/ }).click();
+  await page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: TITULO_PASO[3] }).click();
   await expect(page.getByRole("combobox", { name: "Barrio o vereda", exact: true })).toHaveValue("");
 });
 
@@ -215,17 +215,17 @@ test("borrador de la version de 11 pasos: se abre en el paso nuevo que correspon
     },
   });
   await abrirLista(page);
-  await expect(fila(page, "Marta Rios")).toContainText(`Paso 2 de ${PASOS.length}: Hogar`);
+  await expect(fila(page, "Marta Rios")).toContainText(`Paso 2 de ${PASOS.length}: ${TITULO_PASO[2]}`);
   await page.getByRole("link", { name: "Continuar borrador de Marta Rios" }).click();
   await expect(tituloPaso(page, 2)).toBeVisible();
   await expect(page.getByLabel("Personas que viven en el hogar", { exact: true })).toHaveValue("4");
   const riel = page.getByRole("navigation", { name: "Pasos del registro" });
-  await expect(riel.getByRole("button", { name: /Solicitante/ })).toContainText("Completo");
-  await expect(riel.getByRole("button", { name: /Vivienda/ })).toContainText("Con errores"); // one of its old steps had errors
-  await expect(riel.getByRole("button", { name: /Cierre financiero/ })).toContainText("Completo");
-  await expect(riel.getByRole("button", { name: /Autorización y documento/ })).toBeEnabled(); // furthest step reached
-  await expect(riel.getByRole("button", { name: /Revisión y firma/ })).toBeDisabled();
-  await riel.getByRole("button", { name: /Cierre financiero/ }).click();
+  await expect(riel.getByRole("button", { name: TITULO_PASO[1] })).toContainText("Completo");
+  await expect(riel.getByRole("button", { name: TITULO_PASO[3] })).toContainText("Con errores"); // one of its old steps had errors
+  await expect(riel.getByRole("button", { name: TITULO_PASO[4] })).toContainText("Completo");
+  await expect(riel.getByRole("button", { name: TITULO_PASO[5] })).toBeEnabled(); // furthest step reached
+  await expect(riel.getByRole("button", { name: TITULO_PASO[6] })).toBeDisabled();
+  await riel.getByRole("button", { name: TITULO_PASO[4] }).click();
   await expect(page.getByLabel("Observaciones (opcional)", { exact: true })).toHaveValue("Prefiere llamada");
 });
 

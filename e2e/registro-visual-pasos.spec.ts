@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASOS } from "../src/modules/registro/ui/pasos";
 import { hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
-import { CAMPO_FUENTES, HOY, llenarPaso, nuevoRegistro, siguiente, tituloPaso, TITULO_PASO, type NumeroPaso } from "./ayudas";
+import { CAMPO_FUENTES, casilla, HOY, llenarPaso, nuevoRegistro, siguiente, tituloPaso, TITULO_PASO, type NumeroPaso } from "./ayudas";
 import { generarCasos } from "./datos-prueba";
 
 test.beforeAll(() => {
@@ -81,15 +81,12 @@ for (const esquema of ["light", "dark"] as const) {
             await expect(page.getByLabel("Número de RUD", { exact: true })).toHaveCount(0);
           }
           if (n === 4) {
-            // Multi-select: open list marks chosen options, chips mirror the selection.
-            const combo = page.getByRole("combobox", { name: CAMPO_FUENTES, exact: true });
-            await combo.click();
-            await page.getByRole("option", { name: "Recursos propios", exact: true }).click();
-            await expect(page.getByRole("option", { name: "Recursos propios", exact: true })).toHaveAttribute("aria-selected", "true");
-            await expect(page.getByRole("option", { name: "Ninguna", exact: true })).toHaveAttribute("aria-selected", "false");
+            // Multiple choice: every option is in sight as a checkbox.
+            await casilla(page, CAMPO_FUENTES, "Recursos propios").click();
+            await expect(casilla(page, CAMPO_FUENTES, "Recursos propios")).toBeChecked();
+            await expect(casilla(page, CAMPO_FUENTES, "Ninguna")).not.toBeChecked();
             await page.screenshot({ path: `test-results/visual/${esquema}-${vista}-paso4-lista.png`, fullPage: true });
-            await combo.press("Escape");
-            await page.getByRole("button", { name: "Quitar Recursos propios", exact: true }).click();
+            await casilla(page, CAMPO_FUENTES, "Recursos propios").click();
           }
 
           if (n === 5) {

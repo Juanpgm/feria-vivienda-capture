@@ -54,11 +54,18 @@ export const imagenPequena = async (page: Page, nombre = "pequena.jpg", color = 
   buffer: await codificar(page, 640, 400, "image/jpeg", 0.9, `ctx.fillStyle = "${color}"; ctx.fillRect(0, 0, w, h); ctx.fillStyle = "#fff"; ctx.fillRect(40, 40, w - 80, h - 80);`),
 });
 
+/** The other side of the document: a picture unlike `imagenPequena`, because the app refuses the same photo twice. */
+export const imagenReverso = async (page: Page, nombre = "reverso.jpg"): Promise<Archivo> => ({
+  name: nombre,
+  mimeType: "image/jpeg",
+  buffer: await codificar(page, 640, 400, "image/jpeg", 0.9, `ctx.fillStyle = "#e8e0d0"; ctx.fillRect(0, 0, w, h); ctx.fillStyle = "#222"; for (let x = 40; x < w - 40; x += 14) ctx.fillRect(x, 260, 7, 110);`),
+});
+
 /** Valid PNG (decoded and re-encoded as JPEG by the app). */
 export const imagenPng = async (page: Page): Promise<Archivo> => ({
   name: "documento.png",
   mimeType: "image/png",
-  buffer: await codificar(page, 800, 500, "image/png", 1, `ctx.fillStyle = "#488148"; ctx.fillRect(0, 0, w, h);`),
+  buffer: await codificar(page, 800, 500, "image/png", 1, `ctx.fillStyle = "#488148"; ctx.fillRect(0, 0, w, h); ctx.fillStyle = "#fff"; for (let y = 60; y < h - 60; y += 60) ctx.fillRect(60, y, w - 120, 24);`),
 });
 
 export const archivoTexto = (): Archivo => ({ name: "notas.txt", mimeType: "text/plain", buffer: Buffer.from("esto no es una imagen") });
@@ -83,7 +90,7 @@ export const imagenConExif = async (page: Page): Promise<Archivo> => ({
   name: "girada.jpg",
   mimeType: "image/jpeg",
   buffer: conOrientacionExif(
-    await codificar(page, 800, 400, "image/jpeg", 0.9, `ctx.fillStyle = "#d00"; ctx.fillRect(0, 0, w / 2, h); ctx.fillStyle = "#00d"; ctx.fillRect(w / 2, 0, w / 2, h);`),
+    await codificar(page, 800, 400, "image/jpeg", 0.9, `ctx.fillStyle = "#d00"; ctx.fillRect(0, 0, w / 2, h); ctx.fillStyle = "#00d"; ctx.fillRect(w / 2, 0, w / 2, h); ctx.fillStyle = "#fff"; for (let x = 40; x < w; x += 80) ctx.fillRect(x, 40, 30, h - 80);`),
     6,
   ),
 });

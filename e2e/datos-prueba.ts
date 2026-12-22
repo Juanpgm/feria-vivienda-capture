@@ -577,7 +577,7 @@ export function generarCasosInvalidos(hoy: string): CasoInvalido[] {
     inv("dictamen-otro-sin-texto", "Dictamen Otro sin indicar cual", 3, ["Indique cuál es el dictamen"], {
       e: { riesgo: { rud: "no", dictamen: "otro", dictamenOtro: "" } },
     }),
-    inv("titularidad-vacia", "Titularidad sin elegir", 3, ["Seleccione una opción", "Seleccione Sí o No"], { e: { titularidad: {} } }),
+    inv("titularidad-vacia", "Titularidad sin elegir", 3, ["Seleccione una opción", "Seleccione Sí o No"], { e: { titularidad: {} }, ui: ["Seleccione una opción"] }),
     inv("unica-sin-respuesta", "Unica propiedad sin responder", 3, ["Seleccione Sí o No"], { e: { titularidad: { tipo: "propietario_clt" } } }),
     inv("unica-no-sin-excepcion", "Unica propiedad No sin elegir la excepcion", 3, ["Seleccione la excepción que aplica"], {
       e: { titularidad: { tipo: "propietario_clt", unica: "no" } },

@@ -69,7 +69,7 @@ for (const esquema of ["light", "dark"] as const) {
         const conExcepcion = { extra: { ...c.extra, titularidad: { tipo: "propietario_clt" as const, matricula: "370-1", unica: "no" as const, excepcion: "dependencia_arriendo_40" as const } } };
         await avanzarHasta(page, c, 3);
         await llenarTitularidad(page, conExcepcion);
-        await expect(page.getByLabel("Excepción que aplica", { exact: true })).toBeVisible();
+        await expect(page.getByRole("group", { name: "Excepción que aplica", exact: true })).toBeVisible();
         expect(await sinHorizontal(page)).toBe(true);
         expect(await objetivosPequenos(page)).toEqual([]);
         await page.screenshot({ path: `test-results/visual/${esquema}-${vista}-paso3-unica-no.png`, fullPage: true });

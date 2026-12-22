@@ -56,7 +56,7 @@ for (const esquema of ["light", "dark"] as const) {
         await expect(tituloPaso(page, PASO.autorizacion)).toBeVisible();
         // Desktop shows the rail (aria-current on the active step); mobile shows "Paso n de N" instead.
         if (vista === "escritorio") {
-          await expect(page.getByRole("navigation", { name: "Pasos del registro" }).locator('[aria-current="step"]')).toContainText("Autorización y documento");
+          await expect(page.getByRole("navigation", { name: "Pasos del registro" }).locator('[aria-current="step"]')).toContainText("Autorización y cédula");
         } else {
           await expect(page.getByText(`Paso ${PASO.autorizacion} de ${N_PASOS}`, { exact: true })).toBeVisible();
         }
@@ -77,7 +77,7 @@ for (const esquema of ["light", "dark"] as const) {
       test("firma y envío: pad, vista previa, requisitos y confirmación", async ({ page }) => {
         await page.addInitScript(() => localStorage.removeItem("tema"));
         await simularServidor(page);
-        await llegarAlResumen(page, generarCasos(HOY)[0], { sensibles: false });
+        await llegarAlResumen(page, generarCasos(HOY)[0]);
         expect(await sinHorizontal(page), "scroll horizontal en el resumen").toBe(true);
         await page.screenshot({ path: `test-results/visual/${esquema}-${vista}-resumen.png`, fullPage: true });
 

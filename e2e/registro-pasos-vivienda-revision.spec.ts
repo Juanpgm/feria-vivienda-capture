@@ -6,8 +6,8 @@
 import { expect, test } from "@playwright/test";
 import { hayEstadoAuth, MENSAJE_SIN_SESION } from "./auth";
 import {
-  avanzarHasta, CAMPO_FUENTES, chip, HOY, llenarFinanciero, llenarInmueble, llenarPaso, llenarProteccion, llenarRiesgo, llenarTitularidad, nuevoRegistro, siguiente,
-  tituloPaso, verificarInmueble, verificarResumen, type NumeroPaso,
+  avanzarHasta, CAMPO_FUENTES, casilla, HOY, llenarFinanciero, llenarInmueble, llenarPaso, llenarProteccion, llenarRiesgo, llenarTitularidad, nuevoRegistro, siguiente,
+  TITULO_PASO, tituloPaso, verificarInmueble, verificarResumen, type NumeroPaso,
 } from "./ayudas";
 import { generarCasos, generarCasosInvalidos, restarAnios } from "./datos-prueba";
 
@@ -39,13 +39,13 @@ test.describe("registro pasos 3-6: datos validos", () => {
       await siguiente(page);
 
       await verificarResumen(page, c);
-      await expect(riel(page).locator('[aria-current="step"]')).toContainText("Revisión y firma");
+      await expect(riel(page).locator('[aria-current="step"]')).toContainText(TITULO_PASO[6]);
 
       // "Editar" jumps to the step with the values intact, and the rail keeps every earlier step complete.
       await page.getByRole("button", { name: "Editar Inmueble y ubicación (paso 3)", exact: true }).click();
       await expect(tituloPaso(page, 3)).toBeVisible();
       await verificarInmueble(page, c);
-      await expect(riel(page).getByRole("button", { name: /Solicitante/ })).toContainText("Completo");
+      await expect(riel(page).getByRole("button", { name: TITULO_PASO[1] })).toContainText("Completo");
     });
   }
 });
@@ -135,25 +135,23 @@ test.describe("registro pasos 3-6: comportamientos puntuales", () => {
     await avanzarHasta(page, c, 3);
     await llenarInmueble(page, c);
     await llenarRiesgo(page, c);
+    await page.getByRole("radio", { name: /Propietario con título/ }).check(); // only an owner is asked
     const unica = page.getByRole("group", { name: "¿Es su única propiedad residencial?" });
-    const excepcion = page.getByLabel("Excepción que aplica", { exact: true });
+    const excepcion = page.getByRole("group", { name: "Excepción que aplica", exact: true });
     await expect(excepcion).toHaveCount(0);
     await unica.getByRole("radio", { name: "No", exact: true }).check();
-    await expect(excepcion.locator("option")).toHaveText([
-      "Seleccione...",
-      "También fueron destruidas otras propiedades residenciales",
-      "Dependencia económica de al menos el 40 % del arriendo del inmueble",
-    ]);
-    await page.getByRole("radio", { name: /Propietario con título/ }).check();
+    for (const o of ["También fueron destruidas otras propiedades residenciales", "Dependencia económica de al menos el 40 % del arriendo del inmueble"]) {
+      await expect(excepcion.getByRole("radio", { name: o })).not.toBeChecked();
+    }
     await siguiente(page);
     await expect(page.getByText("Seleccione la excepción que aplica", { exact: true })).toBeVisible();
     await expect(tituloPaso(page, 3)).toBeVisible();
 
-    await excepcion.selectOption({ label: "Dependencia económica de al menos el 40 % del arriendo del inmueble" });
+    await excepcion.getByRole("radio", { name: "Dependencia económica de al menos el 40 % del arriendo del inmueble" }).check();
     await unica.getByRole("radio", { name: "Sí", exact: true }).check();
     await expect(excepcion).toHaveCount(0);
     await unica.getByRole("radio", { name: "No", exact: true }).check();
-    await expect(page.getByLabel("Excepción que aplica", { exact: true })).toHaveValue("");
+    await expect(excepcion.locator("input:checked")).toHaveCount(0);
     await unica.getByRole("radio", { name: "Sí", exact: true }).check();
     await siguiente(page);
     await expect(tituloPaso(page, 4)).toBeVisible();
@@ -180,7 +178,7 @@ test.describe("registro pasos 3-6: comportamientos puntuales", () => {
     // Empty observations are stored as null and the summary says so.
     await page.getByRole("button", { name: "Editar Cierre financiero (paso 4)", exact: true }).click();
     await page.getByLabel("Observaciones (opcional)", { exact: true }).fill("   ");
-    await riel(page).getByRole("button", { name: /Revisión y firma/ }).click();
+    await riel(page).getByRole("button", { name: TITULO_PASO[6] }).click();
     await expect(seccionResumenFin(page).locator("dd").last()).toHaveText("Sin observaciones");
   });
 
@@ -231,18 +229,16 @@ test.describe("registro pasos 3-6: comportamientos puntuales", () => {
     await siguiente(page);
     await expect(tituloPaso(page, 4)).toBeVisible();
 
-    const fuentes = page.getByRole("combobox", { name: CAMPO_FUENTES, exact: true });
-    await fuentes.click();
-    await page.getByRole("option", { name: "Recursos propios", exact: true }).click();
-    await page.getByRole("option", { name: "Ninguna", exact: true }).click();
-    await expect(chip(page, "Recursos propios")).toHaveCount(0);
-    await expect(chip(page, "Ninguna")).toBeVisible();
-    await page.getByRole("option", { name: "Subsidio concurrente", exact: true }).click();
-    await expect(chip(page, "Ninguna")).toHaveCount(0);
-    await expect(chip(page, "Subsidio concurrente")).toBeVisible();
-    await chip(page, "Subsidio concurrente").click();
-    await expect(chip(page, "Subsidio concurrente")).toHaveCount(0);
-    await fuentes.press("Escape");
+    const fuente = (etiqueta: string) => casilla(page, CAMPO_FUENTES, etiqueta);
+    await fuente("Recursos propios").click();
+    await fuente("Ninguna").click();
+    await expect(fuente("Recursos propios")).not.toBeChecked();
+    await expect(fuente("Ninguna")).toBeChecked();
+    await fuente("Subsidio concurrente").click();
+    await expect(fuente("Ninguna")).not.toBeChecked();
+    await expect(fuente("Subsidio concurrente")).toBeChecked();
+    await fuente("Subsidio concurrente").click();
+    await expect(fuente("Subsidio concurrente")).not.toBeChecked();
 
     await page.getByRole("group", { name: "¿El inmueble tenía seguro?" }).getByRole("radio", { name: "Sí", exact: true }).check();
     const aseguradora = page.getByRole("combobox", { name: "Aseguradora", exact: true });
@@ -255,12 +251,12 @@ test.describe("registro pasos 3-6: comportamientos puntuales", () => {
     await nuevoRegistro(page);
     const c = generarCasos(HOY)[0];
     await avanzarHasta(page, c, 6);
-    await expect(page.getByText("Los datos de los pasos anteriores están completos.")).toBeVisible();
+    await expect(page.getByText(/^Revise sus respuestas\. Si algo no está bien/)).toBeVisible();
 
     // Go back to step 3, empty the address, and jump to the review through the rail (no validation on the way).
-    await riel(page).getByRole("button", { name: /Vivienda/ }).click();
+    await riel(page).getByRole("button", { name: TITULO_PASO[3] }).click();
     await page.getByLabel("Dirección del inmueble", { exact: true }).fill("");
-    await riel(page).getByRole("button", { name: /Revisión y firma/ }).click();
+    await riel(page).getByRole("button", { name: TITULO_PASO[6] }).click();
 
     await expect(page.getByText("Faltan datos en 1 sección: Inmueble y ubicación.")).toBeVisible();
     await expect(page.getByText("Ingrese la dirección")).toBeVisible();
@@ -275,10 +271,10 @@ test.describe("registro pasos 3-6: comportamientos puntuales", () => {
     // Last step: no "Siguiente"; the send action is locked until the signature exists.
     await expect(page.getByRole("button", { name: "Siguiente", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Enviar registro", exact: true })).toBeDisabled();
-    const pendiente = page.getByRole("region", { name: "Requisitos para enviar", exact: true });
-    await expect(pendiente).toContainText("Firma del solicitante");
+    const pendiente = page.getByRole("region", { name: "Antes de enviar", exact: true });
+    await expect(pendiente).toContainText("Firma: Fírmela más abajo");
     await expect(pendiente).toContainText("Autorización de tratamiento de datos: Autorizada.");
-    await expect(pendiente).toContainText("Fotos del documento de identidad: Frente y reverso capturados.");
+    await expect(pendiente).toContainText("Fotos de la cédula: Frente y reverso capturados.");
     await expect(page.getByRole("region", { name: "Autorización de datos", exact: true })).toContainText("Autorizado");
     await expect(page.locator("img[alt*='Firma']")).toHaveCount(0); // the pad is a canvas; no preview image yet
   });
@@ -290,7 +286,7 @@ test.describe("registro pasos 3-6: comportamientos puntuales", () => {
     await expect(page.getByRole("status")).toContainText("Borrador guardado");
     await page.reload();
     await expect(tituloPaso(page, 4)).toBeVisible();
-    await riel(page).getByRole("button", { name: /Vivienda/ }).click();
+    await riel(page).getByRole("button", { name: TITULO_PASO[3] }).click();
     await verificarInmueble(page, c);
   });
 });
@@ -300,9 +296,9 @@ test.describe("registro pasos 3-6: Editar lleva a la sección", () => {
     await nuevoRegistro(page);
     await avanzarHasta(page, generarCasos(HOY)[0], 6);
     const destinos = [
-      { boton: "Editar Titularidad (paso 3)", paso: 3, titulo: "Titularidad" },
-      { boton: "Editar Riesgo y dictamen técnico (paso 3)", paso: 3, titulo: "Riesgo y dictamen técnico" },
-      { boton: "Editar Composición familiar (paso 2)", paso: 2, titulo: "Composición familiar e ingresos" },
+      { boton: "Editar Titularidad (paso 3)", paso: 3, titulo: "Propiedad de la vivienda" },
+      { boton: "Editar Riesgo y dictamen técnico (paso 3)", paso: 3, titulo: "Afectación de la vivienda" },
+      { boton: "Editar Composición familiar (paso 2)", paso: 2, titulo: "Su hogar e ingresos" },
       { boton: "Editar Autorización de datos", paso: 5, titulo: "Autorización de datos" },
     ] as const;
     for (const d of destinos) {
@@ -311,7 +307,7 @@ test.describe("registro pasos 3-6: Editar lleva a la sección", () => {
       const titulo = page.getByRole("heading", { level: 3, name: d.titulo, exact: true });
       await expect(titulo).toBeInViewport();
       await expect(titulo).toBeFocused();
-      await riel(page).getByRole("button", { name: /Revisión y firma/ }).click();
+      await riel(page).getByRole("button", { name: TITULO_PASO[6] }).click();
       await expect(tituloPaso(page, 6)).toBeVisible();
     }
   });

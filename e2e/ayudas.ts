@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
-import { BANDAS_ADULTO_MAYOR, BANDAS_HOGAR, CONDICIONES_ESPECIALES, DICTAMENES, EXCEPCIONES_UNICA_PROPIEDAD, FUENTES_FINANCIACION, TITULARIDADES } from "../src/shared/constantes";
+import { BANDAS_ADULTO_MAYOR, BANDAS_HOGAR, CONDICIONES_ESPECIALES, DICTAMENES, ESTADOS_CIVILES, EXCEPCIONES_UNICA_PROPIEDAD, FUENTES_FINANCIACION, TITULARIDADES } from "../src/shared/constantes";
 import { fechaBogota } from "../src/shared/tiempo";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
-import { imagenPequena } from "./imagenes";
+import { imagenPequena, imagenReverso } from "./imagenes";
 import { type Caso, type CasoInvalido, condicionesFinales, ETIQUETA_RANGO, type PaisTel } from "./datos-prueba";
 
 export const ETIQUETAS_NOMBRE = ["Primer nombre", "Segundo nombre (opcional)", "Primer apellido", "Segundo apellido (opcional)"] as const;
@@ -110,7 +110,7 @@ export async function llenarSolicitante(page: Page, c: Pick<Caso, "solicitante">
   await escribirTelefono(page, true, s.telefono2, s.codigoPais2);
   await escribir(page, "Correo electrónico", s.correo);
   await escribirFecha(page, "Fecha de nacimiento", s.nacimiento);
-  await page.getByLabel("Estado civil", exacto).selectOption(s.estadoCivil);
+  if (s.estadoCivil) await page.getByRole("group", { name: "Estado civil", ...exacto }).getByRole("radio", { name: ESTADOS_CIVILES[s.estadoCivil as keyof typeof ESTADOS_CIVILES], ...exacto }).check();
   await escribir(page, "Años de residencia", s.aniosResidencia);
 }
 
@@ -160,17 +160,13 @@ export async function verificarComposicion(page: Page, c: Caso) {
   await expect(page.getByText(ETIQUETA_RANGO[e.rango], { exact: false })).toBeVisible();
 }
 
-/** Opens a multi-select dropdown and toggles each option in order (the list stays open), then closes it. */
-async function elegirVarias(page: Page, nombre: string, etiquetas: string[]) {
-  if (!etiquetas.length) return;
-  const combo = page.getByRole("combobox", { name: nombre, ...exacto });
-  await combo.click();
-  for (const e of etiquetas) await page.getByRole("option", { name: e, ...exacto }).click();
-  await combo.press("Escape");
-}
+/** One option of a multiple-choice field (short lists show every option as a checkbox). */
+export const casilla = (page: Page, campo: string, etiqueta: string) => page.getByRole("group", { name: campo, ...exacto }).getByRole("checkbox", { name: etiqueta, ...exacto });
 
-/** Chip of a selected multi-select option (removable button). */
-export const chip = (page: Page, etiqueta: string) => page.getByRole("button", { name: `Quitar ${etiqueta}`, ...exacto });
+/** Toggles each option of a multiple-choice field in order. */
+async function elegirVarias(page: Page, nombre: string, etiquetas: string[]) {
+  for (const e of etiquetas) await casilla(page, nombre, e).click();
+}
 
 export const CAMPO_CONDICIONES = "Condiciones del solicitante o su hogar";
 export const CAMPO_FUENTES = "Fuentes de financiación";
@@ -181,8 +177,7 @@ export async function llenarProteccion(page: Page, c: Pick<Caso, "composicion"> 
 
 export async function verificarProteccion(page: Page, c: Caso) {
   for (const [codigo, etiqueta] of Object.entries(CONDICIONES_ESPECIALES)) {
-    if (c.esperado.condicionesFinales.includes(codigo)) await expect(chip(page, etiqueta)).toBeVisible();
-    else await expect(chip(page, etiqueta)).toHaveCount(0);
+    await expect(casilla(page, CAMPO_CONDICIONES, etiqueta)).toBeChecked({ checked: c.esperado.condicionesFinales.includes(codigo) });
   }
 }
 
@@ -226,7 +221,7 @@ export async function llenarRiesgo(page: Page, c: Pick<Caso, "extra"> | Pick<Cas
     if (r.noSabe) await page.getByRole("checkbox", { name: "No lo sé", ...exacto }).check();
     else await escribir(page, "Número de RUD", r.numero);
   }
-  if (r.dictamen) await page.getByLabel("Resultado del dictamen técnico", exacto).selectOption({ label: DICTAMENES[r.dictamen] });
+  if (r.dictamen) await grupo(page, "Resultado del dictamen técnico").locator(`input[value="${r.dictamen}"]`).check();
   if (r.dictamen === "otro") await escribir(page, "Cuál dictamen", r.dictamenOtro);
 }
 
@@ -236,7 +231,7 @@ export async function llenarTitularidad(page: Page, c: Pick<Caso, "extra"> | Pic
   await escribir(page, "Número de matrícula (opcional)", t.matricula);
   if (t.unica) await grupo(page, "¿Es su única propiedad residencial?").getByRole("radio", { name: t.unica === "si" ? "Sí" : "No", ...exacto }).check();
   if (t.unica === "no" && t.excepcion) {
-    await page.getByLabel("Excepción que aplica", exacto).selectOption({ label: EXCEPCIONES_UNICA_PROPIEDAD[t.excepcion] });
+    await grupo(page, "Excepción que aplica").locator(`input[value="${t.excepcion}"]`).check();
   }
 }
 
@@ -284,7 +279,7 @@ export async function verificarResumen(page: Page, c: Caso) {
   const e = c.esperado;
   const x = c.extra;
   await expect(tituloPaso(page, 6)).toBeVisible();
-  await expect(page.getByText("Los datos de los pasos anteriores están completos.")).toBeVisible();
+  await expect(page.getByText(/^Revise sus respuestas\. Si algo no está bien/)).toBeVisible();
 
   const hogar = seccionResumen(page, "Solicitante");
   await expect(hogar).toContainText(e.nombre);
@@ -316,7 +311,7 @@ export async function verificarResumen(page: Page, c: Caso) {
   await expect(tit).toContainText(TITULARIDADES[x.titularidad.tipo!]);
   await expect(tit).toContainText(x.titularidad.matricula || "No registrada");
   await expect(tit).toContainText(
-    x.titularidad.unica === "si" ? "Sí" : `No. Excepción: ${EXCEPCIONES_UNICA_PROPIEDAD[x.titularidad.excepcion!]}`,
+    x.titularidad.tipo === "arrendatario" ? "No aplica (arrendatario)" : x.titularidad.unica === "si" ? "Sí" : `No. Excepción: ${EXCEPCIONES_UNICA_PROPIEDAD[x.titularidad.excepcion!]}`,
   );
 
   const fin = seccionResumen(page, "Cierre financiero");
@@ -327,8 +322,8 @@ export async function verificarResumen(page: Page, c: Caso) {
   await expect(fin.locator("dd").last()).toHaveText(e.observaciones ? e.observaciones.replace(/\s+/g, " ") : "Sin observaciones");
 
   // The signature is still pending (it is taken just below), so the send action is locked.
-  const pendiente = seccionResumen(page, "Requisitos para enviar");
-  await expect(pendiente).toContainText("Firma del solicitante");
+  const pendiente = seccionResumen(page, "Antes de enviar");
+  await expect(pendiente).toContainText("Firma: Fírmela más abajo");
   await expect(page.getByRole("button", { name: "Enviar registro", ...exacto })).toBeDisabled();
 }
 
@@ -342,7 +337,7 @@ export const entradaFoto = (page: Page, lado: "frente" | "reverso") => page.getB
 /** Attaches two small valid photos and waits until both are stored (thumbnails visible). */
 export async function llenarFotos(page: Page) {
   await entradaFoto(page, "frente").setInputFiles(await imagenPequena(page, "frente.jpg"));
-  await entradaFoto(page, "reverso").setInputFiles(await imagenPequena(page, "reverso.jpg", "#d5742a"));
+  await entradaFoto(page, "reverso").setInputFiles(await imagenReverso(page));
   await expect(page.getByRole("img", { name: /Vista previa: frente/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /Vista previa: reverso/ })).toBeVisible();
 }

@@ -33,7 +33,7 @@ test.describe("registro pasos Solicitante y Hogar: datos validos", () => {
 
       await siguiente(page);
       await expect(tituloPaso(page, 2)).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Pasos del registro" }).locator('[aria-current="step"]')).toContainText("Hogar");
+      await expect(page.getByRole("navigation", { name: "Pasos del registro" }).locator('[aria-current="step"]')).toContainText("Su hogar");
 
       // Step 2: household, older adults and income bracket, then the special protection multi-select with exclusive "Ninguna".
       await llenarComposicion(page, c);
@@ -46,7 +46,7 @@ test.describe("registro pasos Solicitante y Hogar: datos validos", () => {
       // Going back, the rail marks the earlier steps as complete.
       await page.getByRole("button", { name: "Atrás" }).click();
       await expect(tituloPaso(page, 2)).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: /Solicitante/ })).toContainText("Completo");
+      await expect(page.getByRole("navigation", { name: "Pasos del registro" }).getByRole("button", { name: "Sus datos" })).toContainText("Completo");
       // Steps 3-6 are covered by registro-pasos-vivienda-revision.spec.ts.
     });
   }
